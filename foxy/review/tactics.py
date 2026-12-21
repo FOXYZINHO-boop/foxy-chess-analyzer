@@ -1,11 +1,12 @@
-"""Detecção tática determinística via python-chess + análise da PV do Stockfish e explicações em pt-BR (sem Qt)."""
+"""Detecção tática determinística via python-chess + análise da PV do Stockfish e explicações localizadas (sem Qt)."""
 from __future__ import annotations
 from typing import List, Optional, Tuple
 import chess
 from .. import evalutil
 from ..engine import PositionAnalysis
+from ..i18n import t
 from .criteria import BAD_CLASSES, MoveClass
-from .phase import GamePhase, PHASE_IN_LABEL, detect_game_phase, king_zone_pressure
+from .phase import GamePhase, detect_game_phase, king_zone_pressure
 from .sacrifice import (
     PIECE_NAME,
     PIECE_VAL,
@@ -32,6 +33,23 @@ __all__ = [
     "explain_move",
 ]
 
+_PIECE_I18N_KEY = {
+    chess.PAWN: "piece.pawn",
+    chess.KNIGHT: "piece.knight",
+    chess.BISHOP: "piece.bishop",
+    chess.ROOK: "piece.rook",
+    chess.QUEEN: "piece.queen",
+    chess.KING: "piece.king",
+}
+
+
+def _piece_name(pt: chess.PieceType) -> str:
+    return t(_PIECE_I18N_KEY[pt])
+
+
+def _phase_in_label(phase: GamePhase) -> str:
+    return t(f"tactics.phase_in.{phase.value}")
+
 
 def _ray_squares_beyond(origin: int, through: int) -> List[int]:
     """Casas além de `through` no mesmo raio saindo de `origin`."""
@@ -51,32 +69,11 @@ def _ray_squares_beyond(origin: int, through: int) -> List[int]:
     return res
 
 
-def _is_fem(pt: chess.PieceType) -> bool:
-    return pt in (chess.QUEEN, chess.ROOK)
-
-
-def _artigo_nome(pt: chess.PieceType) -> str:
-    """Artigo definido + nome da peça em pt-BR (ex.: 'a dama', 'o cavalo')."""
-    return f"{'a' if _is_fem(pt) else 'o'} {PIECE_NAME[pt]}"
-
-
-def _do_da_nome(pt: chess.PieceType) -> str:
-    """Contração de + artigo + peça (ex.: 'da dama', 'do cavalo')."""
-    return f"{'da' if _is_fem(pt) else 'do'} {PIECE_NAME[pt]}"
-
-
-def _no_na_nome(pt: chess.PieceType) -> str:
-    """Contração em + artigo + peça (ex.: 'na dama', 'no rei')."""
-    return f"{'na' if _is_fem(pt) else 'no'} {PIECE_NAME[pt]}"
-
-
-def _adj(pt: chess.PieceType, masc: str, fem: str) -> str:
-    return fem if _is_fem(pt) else masc
-
-
-def _lances_txt(n: int) -> str:
+def _moves_txt(n: int) -> str:
     n_abs = abs(n)
-    return "1 lance" if n_abs == 1 else f"{n_abs} lances"
+    if n_abs == 1:
+        return t("tactics.moves_one")
+    return t("tactics.moves_many", n=n_abs)
 
 
 def _detect_fork(after: chess.Board, to_sq: int, mover: chess.Color) -> Optional[str]:
@@ -97,12 +94,12 @@ def _detect_fork(after: chess.Board, to_sq: int, mover: chess.Color) -> Optional
             continue
         pval = PIECE_VAL[p.piece_type]
         if p.piece_type == chess.KING:
-            targets.append((10000, PIECE_NAME[p.piece_type]))
+            targets.append((10000, _piece_name(p.piece_type)))
         elif pval >= 300 and (pval > att_val or not after.is_attacked_by(opp, sq)):
-            targets.append((pval, PIECE_NAME[p.piece_type]))
+            targets.append((pval, _piece_name(p.piece_type)))
     if len(targets) >= 2:
-        targets.sort(key=lambda t: -t[0])
-        return f"cria um garfo atacando {targets[0][1]} e {targets[1][1]}"
+        targets.sort(key=lambda item: -item[0])
+        return t("tactics.motif_fork", a=targets[0][1], b=targets[1][1])
     return None
 
 
@@ -121,7 +118,7 @@ def _detect_pin(before: chess.Board, after: chess.Board, to_sq: int, mover: ches
             if after.is_pinned(opp, sq) and not before.is_pinned(opp, sq):
                 opp_king = after.king(opp)
                 if opp_king is not None and opp_king in _ray_squares_beyond(to_sq, sq):
-                    return f"crava {_artigo_nome(p.piece_type)} {_adj(p.piece_type, 'adversário', 'adversária')} contra o rei"
+                    return t("tactics.motif_pin_abs", piece=_piece_name(p.piece_type))
 
     # 2) Cravada relativa contra dama ou torre mais valiosa atrás
     for sq in after.attacks(to_sq):
@@ -141,7 +138,11 @@ def _detect_pin(before: chess.Board, after: chess.Board, to_sq: int, mover: ches
             ):
                 was_same = before.piece_at(to_sq) == piece and before.piece_at(sq) == front
                 if not was_same:
-                    return f"crava {_artigo_nome(front.piece_type)} na linha {_do_da_nome(behind.piece_type)}"
+                    return t(
+                        "tactics.motif_pin_rel",
+                        front=_piece_name(front.piece_type),
+                        behind=_piece_name(behind.piece_type),
+                    )
             break
     return None
 
@@ -167,7 +168,11 @@ def _detect_skewer(after: chess.Board, to_sq: int, mover: chess.Color) -> Option
                 continue
             if behind.color == opp and PIECE_VAL[behind.piece_type] >= 300 and PIECE_VAL[behind.piece_type] < front_val:
                 if front.piece_type == chess.KING or not after.is_attacked_by(opp, bsq) or PIECE_VAL[behind.piece_type] >= att_val:
-                    return f"aplica um espeto {_no_na_nome(front.piece_type)} expondo {_artigo_nome(behind.piece_type)} atrás"
+                    return t(
+                        "tactics.motif_skewer",
+                        front=_piece_name(front.piece_type),
+                        behind=_piece_name(behind.piece_type),
+                    )
             break
     return None
 
@@ -178,9 +183,9 @@ def _detect_discovered(before: chess.Board, after: chess.Board, move: chess.Move
     if after.is_check() and opp_king is not None:
         checkers = list(after.checkers())
         if len(checkers) >= 2:
-            return "aplica um xeque duplo descoberto"
+            return t("tactics.motif_double_check")
         if any(sq != move.to_square for sq in checkers):
-            return "aplica um xeque descoberto"
+            return t("tactics.motif_discovered_check")
     for pt in (chess.BISHOP, chess.ROOK, chess.QUEEN):
         for sq in after.pieces(pt, mover):
             if sq == move.to_square:
@@ -191,7 +196,7 @@ def _detect_discovered(before: chess.Board, after: chess.Board, move: chess.Move
                 if tp and tp.color == opp:
                     tval = PIECE_VAL[tp.piece_type]
                     if tval >= 500 or (tval >= 300 and not after.is_attacked_by(opp, tsq)):
-                        return f"revela um ataque descoberto contra {_artigo_nome(tp.piece_type)}"
+                        return t("tactics.motif_discovered_attack", piece=_piece_name(tp.piece_type))
     return None
 
 
@@ -245,7 +250,7 @@ def _detect_deflection_or_overload(
         b2 = after_reply.copy(stack=False)
         b2.push(m2)
         if b2.is_checkmate():
-            return f"desvia {_artigo_nome(def_pc.piece_type)} para criar ameaça de xeque-mate"
+            return t("tactics.motif_deflect_mate", piece=_piece_name(def_pc.piece_type))
 
     # 2) Recapturar deixa peça inimiga (>= 500 ou ganho SEE >= 280) caindo
     best_gain = 0
@@ -262,9 +267,17 @@ def _detect_deflection_or_overload(
             best_gain = delta
             was_defending = best_reply.from_square in after.attackers(opp, vsq)
             if was_defending:
-                best_desc = f"sobrecarrega/desvia {_artigo_nome(def_pc.piece_type)} da defesa {_do_da_nome(vpc.piece_type)}"
+                best_desc = t(
+                    "tactics.motif_overload",
+                    piece=_piece_name(def_pc.piece_type),
+                    target=_piece_name(vpc.piece_type),
+                )
             else:
-                best_desc = f"atrai/desvia {_artigo_nome(def_pc.piece_type)} abrindo linha contra {_artigo_nome(vpc.piece_type)}"
+                best_desc = t(
+                    "tactics.motif_deflect_line",
+                    piece=_piece_name(def_pc.piece_type),
+                    target=_piece_name(vpc.piece_type),
+                )
     return best_desc
 
 
@@ -327,7 +340,7 @@ def _detect_removing_defender(
         pre_see = static_exchange_eval(before, vsq)
         post_see = static_exchange_eval(check_board, vsq)
         if post_see >= 250 and (post_see - pre_see) >= 200:
-            return f"elimina o defensor {_do_da_nome(vpc.piece_type)}"
+            return t("tactics.motif_remove_defender", target=_piece_name(vpc.piece_type))
     return None
 
 
@@ -354,17 +367,17 @@ def _detect_promotion_or_passed_pawn(
     phase: Optional[GamePhase] = None,
 ) -> Optional[str]:
     if move.promotion is not None:
-        return f"promove o peão a {PIECE_NAME[move.promotion]}"
+        return t("tactics.motif_promote", piece=_piece_name(move.promotion))
     pc = after.piece_at(move.to_square)
     if pc is None or pc.piece_type != chess.PAWN:
         return None
     rank = chess.square_rank(move.to_square)
     dist_promo = (7 - rank) if mover == chess.WHITE else rank
     if dist_promo <= 1 and _is_passed_pawn(after, move.to_square, mover):
-        return "avança peão passado às portas da promoção"
+        return t("tactics.motif_passed_promo")
     if phase == GamePhase.FINAL and dist_promo <= 2 and _is_passed_pawn(after, move.to_square, mover):
         if static_exchange_eval(after, move.to_square) == 0:
-            return "avança peão passado decisivo no final"
+            return t("tactics.motif_passed_endgame")
     return None
 
 
@@ -399,7 +412,7 @@ def _detect_trapped_enemy_piece(after: chess.Board, mover: chess.Color) -> Optio
                 has_safe = True
                 break
         if not has_safe:
-            return f"prende {_artigo_nome(pc.piece_type)} {_adj(pc.piece_type, 'adversário', 'adversária')} sem casa segura"
+            return t("tactics.motif_trapped", piece=_piece_name(pc.piece_type))
     return None
 
 
@@ -416,7 +429,7 @@ def _detect_zwischenzug(
     if move.to_square == prev_move.to_square:
         return None
     if after.is_check():
-        return "insere um xeque intermediário antes de recapturar"
+        return t("tactics.motif_zwischenzug")
     return None
 
 
@@ -446,7 +459,7 @@ def _detect_hung_piece(before: chess.Board, after: chess.Board, mover: chess.Col
             worst = (net_loss, pc.piece_type)
 
     if worst[1] is not None:
-        return f"deixa {_artigo_nome(worst[1])} vulnerável à captura"
+        return t("tactics.motif_hung", piece=_piece_name(worst[1]))
     return None
 
 
@@ -455,7 +468,7 @@ def _detect_captured_hanging(before: chess.Board, move: chess.Move, mover: chess
     cap = before.piece_at(move.to_square)
     if cap and cap.color == opp and PIECE_VAL[cap.piece_type] >= 300:
         if not before.is_attacked_by(opp, move.to_square):
-            return f"captura {_artigo_nome(cap.piece_type)} {_adj(cap.piece_type, 'pendurado', 'pendurada')}"
+            return t("tactics.motif_cap_hanging", piece=_piece_name(cap.piece_type))
     return None
 
 
@@ -465,14 +478,15 @@ def detect_move_motif(
     phase: Optional[GamePhase] = None,
     prev_move: Optional[chess.Move] = None,
     prev_captured_val: int = 0,
+    include_hanging_capture: bool = True,
 ) -> Optional[str]:
     """Retorna o principal motivo tático confirmado do lance, ou None se incerto."""
     mover = before.turn
     after = before.copy(stack=False)
     after.push(move)
     if after.is_checkmate():
-        return "dá xeque-mate"
-    for fn in (
+        return t("tactics.motif_checkmate")
+    checks = [
         lambda: _detect_fork(after, move.to_square, mover),
         lambda: _detect_discovered(before, after, move, mover),
         lambda: _detect_skewer(after, move.to_square, mover),
@@ -481,8 +495,10 @@ def detect_move_motif(
         lambda: _detect_removing_defender(before, after, move, mover),
         lambda: _detect_promotion_or_passed_pawn(before, after, move, mover, phase=phase),
         lambda: _detect_zwischenzug(before, after, move, prev_move, prev_captured_val),
-        lambda: _detect_captured_hanging(before, move, mover),
-    ):
+    ]
+    if include_hanging_capture:
+        checks.append(lambda: _detect_captured_hanging(before, move, mover))
+    for fn in checks:
         found = fn()
         if found:
             return found
@@ -503,26 +519,26 @@ def detect_move_themes(
     after = before.copy(stack=False)
     after.push(move)
     if after.is_checkmate():
-        return ("xeque-mate",)
+        return (t("tactics.theme_checkmate"),)
 
     checks = (
-        ("garfo", lambda: _detect_fork(after, move.to_square, mover)),
-        ("descoberto", lambda: _detect_discovered(before, after, move, mover)),
-        ("espeto", lambda: _detect_skewer(after, move.to_square, mover)),
-        ("cravada", lambda: _detect_pin(before, after, move.to_square, mover)),
-        ("desvio", lambda: _detect_deflection_or_overload(before, after, move, mover)),
-        ("eliminação do defensor", lambda: _detect_removing_defender(before, after, move, mover)),
-        ("promoção/peão passado", lambda: _detect_promotion_or_passed_pawn(before, after, move, mover, phase=phase)),
-        ("lance intermediário", lambda: _detect_zwischenzug(before, after, move, prev_move, prev_captured_val)),
+        ("tactics.theme_fork", lambda: _detect_fork(after, move.to_square, mover)),
+        ("tactics.theme_discovered", lambda: _detect_discovered(before, after, move, mover)),
+        ("tactics.theme_skewer", lambda: _detect_skewer(after, move.to_square, mover)),
+        ("tactics.theme_pin", lambda: _detect_pin(before, after, move.to_square, mover)),
+        ("tactics.theme_deflection", lambda: _detect_deflection_or_overload(before, after, move, mover)),
+        ("tactics.theme_remove_defender", lambda: _detect_removing_defender(before, after, move, mover)),
+        ("tactics.theme_promotion", lambda: _detect_promotion_or_passed_pawn(before, after, move, mover, phase=phase)),
+        ("tactics.theme_zwischenzug", lambda: _detect_zwischenzug(before, after, move, prev_move, prev_captured_val)),
     )
-    for tag, fn in checks:
+    for key, fn in checks:
         if fn():
-            themes.append(tag)
+            themes.append(t(key))
 
     if an_after and an_after.top and an_after.top.pv:
         sign = 1 if mover == chess.WHITE else -1
         if an_after.top.mate is not None and (an_after.top.mate * sign) > 0:
-            themes.append("mate forçado")
+            themes.append(t("tactics.theme_forced_mate"))
     return tuple(themes)
 
 
@@ -548,13 +564,13 @@ def _inspect_pv_motif(
     Retorna `(san, motif)` se encontrado.
     """
     b = start_board.copy(stack=False)
-    for idx, m in enumerate(pv[:max_plies]):
+    for m in pv[:max_plies]:
         if m not in b.legal_moves:
             break
         if b.turn == target_color:
             san = b.san(m)
-            motif = detect_move_motif(b, m)
-            if motif and "captura" not in motif:
+            motif = detect_move_motif(b, m, include_hanging_capture=False)
+            if motif:
                 return san, motif
         b.push(m)
     return None
@@ -582,7 +598,7 @@ def explain_move(
     wp_second: Optional[float] = None,
     wp_after: Optional[float] = None,
 ) -> str:
-    """Gera explicação tática honesta em pt-BR (somente fatos confirmados no tabuleiro/PV)."""
+    """Gera explicação tática honesta no idioma ativo (somente fatos confirmados no tabuleiro/PV)."""
     mover = board_before.turn
     opp = not mover
     played_san = board_before.san(played_move)
@@ -594,12 +610,13 @@ def explain_move(
     best_move = best_line.best if best_line else None
     best_san = board_before.san(best_move) if best_move and best_move in board_before.legal_moves else ""
     cur_phase = phase if phase is not None else detect_game_phase(board_before, ply=board_before.ply())
+    phase_in = _phase_in_label(cur_phase)
 
     if move_class == MoveClass.LIVRO:
-        return "Lance teórico conhecido de abertura (base ECO)."
+        return t("tactics.expl_book")
 
     if after.is_checkmate():
-        return f"{played_san} encerra a partida com xeque-mate."
+        return t("tactics.expl_checkmate", san=played_san)
 
     sign = 1 if mover == chess.WHITE else -1
     mate_before = (best_line.mate * sign) if (best_line and best_line.mate is not None) else None
@@ -609,9 +626,9 @@ def explain_move(
     if move_class in BAD_CLASSES:
         reasons: List[str] = []
         if mate_after is not None and mate_after < 0 and (mate_before is None or mate_before > 0):
-            reasons.append(f"permite xeque-mate forçado em {_lances_txt(mate_after)}")
+            reasons.append(t("tactics.reason_allows_mate", moves=_moves_txt(mate_after)))
         elif mate_before is not None and mate_before > 0 and (mate_after is None or mate_after <= 0):
-            reasons.append(f"desperdiça xeque-mate forçado em {_lances_txt(mate_before)} com {best_san}")
+            reasons.append(t("tactics.reason_misses_mate", moves=_moves_txt(mate_before), best=best_san))
 
         hung = _detect_hung_piece(board_before, after, mover)
         if hung:
@@ -623,38 +640,45 @@ def explain_move(
             if not reasons:
                 ref_motif = _inspect_pv_motif(after, ref_pv, opp, max_plies=3)
                 if ref_motif:
-                    reasons.append(f"permite {ref_motif[0]}, que {ref_motif[1]}")
+                    reasons.append(t("tactics.reason_allows_motif", ref_san=ref_motif[0], motif=ref_motif[1]))
             if not reasons:
                 delta_after = _pv_material_delta(after, ref_pv, mover, max_plies=6)
                 if delta_after <= -250:
                     ref_short = _format_pv(after, ref_pv[:4])
-                    reasons.append(f"permite perda de material na refutação ({ref_short})")
+                    reasons.append(t("tactics.reason_allows_mat_loss", pv=ref_short))
 
         # Para "Perdido" ou quando ainda sem razão concreta, checa o golpe perdido em `best_move` / PV
         if (move_class == MoveClass.PERDIDO or not reasons) and best_move and best_move != played_move:
             best_motif = detect_move_motif(board_before, best_move, phase=cur_phase)
             if best_motif:
-                reasons.append(f"deixa passar {best_san}, que {best_motif}")
+                reasons.append(t("tactics.reason_misses_motif", best=best_san, motif=best_motif))
             elif best_line and best_line.pv:
                 pv_best_motif = _inspect_pv_motif(board_before, best_line.pv, mover, max_plies=4)
                 if pv_best_motif:
-                    reasons.append(f"perde a chance de jogar {best_san} visando {pv_best_motif[0]} ({pv_best_motif[1]})")
+                    reasons.append(
+                        t(
+                            "tactics.reason_misses_pv_motif",
+                            best=best_san,
+                            pv_san=pv_best_motif[0],
+                            motif=pv_best_motif[1],
+                        )
+                    )
                 elif _pv_material_delta(board_before, best_line.pv, mover, max_plies=6) >= 250:
-                    reasons.append(f"desperdiça ganho de material iniciado por {best_san}")
+                    reasons.append(t("tactics.reason_misses_mat_gain", best=best_san))
 
         if reasons:
-            base = f"{played_san} " + "; ".join(reasons[:2]) + "."
+            base = t("tactics.bad_reasons", san=played_san, reasons="; ".join(reasons[:2]))
         else:
             if move_class == MoveClass.PERDIDO:
-                base = f"{played_san} desperdiça uma vantagem clara {PHASE_IN_LABEL[cur_phase]}."
+                base = t("tactics.bad_missed_adv", san=played_san, phase_in=phase_in)
             else:
-                base = f"{played_san} piora a avaliação {PHASE_IN_LABEL[cur_phase]}."
+                base = t("tactics.bad_worsens", san=played_san, phase_in=phase_in)
 
         if best_line and best_move and best_move != played_move:
             pv_txt = _format_pv(board_before, best_line.pv[:5])
             sc_before = evalutil.format_score(best_line.cp, best_line.mate)
             sc_after = evalutil.format_score(after_line.cp, after_line.mate) if after_line else "?"
-            return f"{base} Melhor: {pv_txt} ({sc_before} → {sc_after})."
+            return t("tactics.bad_better", base=base, pv=pv_txt, before=sc_before, after=sc_after)
         return base
 
     # ---- Classes positivas ----
@@ -665,74 +689,82 @@ def explain_move(
 
     if move_class == MoveClass.BRILHANTE and (sacrificed or (sacrifice_info and sacrifice_info.is_genuine)):
         sinfo = sacrifice_info
-        piece_do_da = _do_da_nome(sinfo.sacrificed_piece) if (sinfo and sinfo.sacrificed_piece) else "de material"
-        piece_art = _artigo_nome(sinfo.sacrificed_piece) if (sinfo and sinfo.sacrificed_piece) else "material"
+        piece_txt = (
+            _piece_name(sinfo.sacrificed_piece)
+            if (sinfo and sinfo.sacrificed_piece)
+            else t("tactics.sac_material")
+        )
         if sinfo and sinfo.kind == "qualidade":
-            intro = f"Sacrifício brilhante de qualidade com {played_san}"
+            intro = t("tactics.sac_exchange", san=played_san)
         elif sinfo and sinfo.kind == "passivo":
-            intro = f"Sacrifício brilhante ({played_san}, deixando {piece_art} em oferta)"
+            intro = t("tactics.sac_passive", san=played_san, piece=piece_txt)
         else:
-            intro = f"Sacrifício brilhante {piece_do_da} com {played_san}"
+            intro = t("tactics.sac_piece", san=played_san, piece=piece_txt)
 
         comp = sinfo.pv_compensation if sinfo else ""
         if mate_after is not None and mate_after > 0:
-            detail = f" forçando xeque-mate em {_lances_txt(mate_after)}"
+            detail = t("tactics.sac_detail_mate", moves=_moves_txt(mate_after))
         elif comp == "ataque_rei":
-            detail = " abrindo ataque perigoso ao rei adversário"
+            detail = t("tactics.sac_detail_king")
         elif comp == "ganho_tatico":
-            detail = " com recuperação tática vantajosa na linha do Stockfish"
+            detail = t("tactics.sac_detail_tactic")
         elif comp == "igualdade":
-            detail = " como recurso decisivo para segurar a posição"
+            detail = t("tactics.sac_detail_equal")
         elif comp == "recusado":
-            detail = " (oferta envenenada que o adversário não pode aceitar sem piorar)"
+            detail = t("tactics.sac_detail_declined")
         else:
-            detail = " com compensação concreta confirmada pelo Stockfish"
+            detail = t("tactics.sac_detail_comp")
 
         skip_extra = mate_after is not None and mate_after == 1
-        extra = f" e {motif}" if (not skip_extra and motif and "captura" not in motif) else ""
+        tactical_motif = detect_move_motif(
+            board_before, played_move, phase=cur_phase,
+            prev_move=prev_move, prev_captured_val=prev_captured_val,
+            include_hanging_capture=False,
+        )
+        extra = t("tactics.sac_extra", motif=tactical_motif) if (not skip_extra and tactical_motif) else ""
         return f"{intro}{detail}{extra}."
 
     if move_class == MoveClass.OTIMO:
         defensive = wp_second is not None and wp_second <= 0.35 and (wp_after is None or wp_after < 0.62)
         if mate_after is not None and mate_after > 0:
-            return f"Lance único decisivo: {played_san} força xeque-mate em {_lances_txt(mate_after)}."
+            return t("tactics.great_mate", san=played_san, moves=_moves_txt(mate_after))
         if motif:
-            prefix = "Defesa única precisa" if defensive else "Lance único preciso"
-            return f"{prefix}: {played_san} {motif}."
+            prefix = t("tactics.great_def_prefix") if defensive else t("tactics.great_atk_prefix")
+            return t("tactics.great_motif", prefix=prefix, san=played_san, motif=motif)
         if after_line and after_line.pv:
             pv_m = _inspect_pv_motif(after, after_line.pv, mover, max_plies=4)
             if pv_m:
-                return f"Lance único preciso: {played_san} prepara {pv_m[0]}, que {pv_m[1]}."
+                return t("tactics.great_pv_motif", san=played_san, pv_san=pv_m[0], motif=pv_m[1])
             if _pv_material_delta(board_before, (played_move,) + after_line.pv, mover, max_plies=6) >= 250:
-                return f"Lance único preciso: {played_san} garante ganho de material na sequência."
+                return t("tactics.great_pv_mat", san=played_san)
         if defensive:
-            return f"Defesa única precisa {PHASE_IN_LABEL[cur_phase]}: {played_san} salva a posição diante de alternativas perdidas."
-        return f"Lance único preciso {PHASE_IN_LABEL[cur_phase]}: {played_san} mantém a vantagem diante de alternativas bem piores."
+            return t("tactics.great_def_save", phase_in=phase_in, san=played_san)
+        return t("tactics.great_keep_adv", phase_in=phase_in, san=played_san)
 
     if mate_after is not None and mate_after > 0:
-        return f"{played_san} mantém xeque-mate forçado em {_lances_txt(mate_after)}."
+        return t("tactics.keeps_mate", san=played_san, moves=_moves_txt(mate_after))
 
     if motif:
-        return f"{played_san} {motif}."
+        return t("tactics.san_motif", san=played_san, motif=motif)
 
     trapped = _detect_trapped_enemy_piece(after, mover)
     if trapped and move_class in (MoveClass.MELHOR, MoveClass.EXCELENTE):
-        return f"{played_san} {trapped}."
+        return t("tactics.san_motif", san=played_san, motif=trapped)
 
     if after_line and after_line.pv:
         pv_m = _inspect_pv_motif(after, after_line.pv, mover, max_plies=3)
         if pv_m and move_class in (MoveClass.MELHOR, MoveClass.EXCELENTE):
-            return f"{played_san} prepara {pv_m[0]}, que {pv_m[1]}."
+            return t("tactics.prepares_pv", san=played_san, pv_san=pv_m[0], motif=pv_m[1])
         if _pv_material_delta(board_before, (played_move,) + after_line.pv, mover, max_plies=5) >= 250 and move_class == MoveClass.MELHOR:
-            return f"{played_san} acompanha a linha principal do Stockfish com ganho material."
+            return t("tactics.follows_pv_mat", san=played_san)
 
     if best_line and best_move == played_move:
         if cur_phase == GamePhase.FINAL:
-            return "Melhor lance técnico no final segundo o Stockfish."
-        return "Acompanha a recomendação principal do Stockfish."
+            return t("tactics.best_endgame")
+        return t("tactics.best_main")
 
     if best_line and best_move and best_move != played_move:
         sc_before = evalutil.format_score(best_line.cp, best_line.mate)
         sc_after = evalutil.format_score(after_line.cp, after_line.mate) if after_line else "?"
-        return f"Lance sólido {PHASE_IN_LABEL[cur_phase]} ({sc_before} → {sc_after}); alternativa principal: {best_san}."
-    return f"Lance sólido {PHASE_IN_LABEL[cur_phase]} dentro da avaliação da posição."
+        return t("tactics.solid_alt", phase_in=phase_in, before=sc_before, after=sc_after, best=best_san)
+    return t("tactics.solid_eval", phase_in=phase_in)

@@ -6,7 +6,7 @@ from typing import Dict, List, Optional, Tuple
 import chess
 from .. import evalutil
 from ..engine import PVLine, PositionAnalysis
-from .criteria import BAD_CLASSES, CLASS_ORDER, MoveClass, ReviewCriteria
+from .criteria import BAD_CLASSES, CLASS_ORDER, MoveClass, ReviewCriteria, class_label
 from .openings import OpeningBook, OpeningMatch, default_opening_book
 from .phase import GamePhase, detect_game_phase
 from .sacrifice import (
@@ -42,6 +42,11 @@ class MoveReview:
     is_only_move: bool = False
     phase: str = ""
     tactical_themes: Tuple[str, ...] = ()
+
+    @property
+    def class_label(self) -> str:
+        """Localized display label for this move's classification."""
+        return class_label(self.move_class)
 
 
 @dataclass

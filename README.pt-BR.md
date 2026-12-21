@@ -4,13 +4,32 @@
 
 > 🇺🇸 **[Read in English (README.md)](README.md)**
 
+> **Licença Gratuita e Não Comercial:** O Foxy Chess Analyzer é **100% gratuito** para uso pessoal, educacional e não comercial sob a **[PolyForm Noncommercial License 1.0.0](LICENSE)**. **Não pode ser usado comercialmente nem revendido** sem autorização por escrito. Componentes de terceiros permanecem sob suas respectivas licenças — veja [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+
 ![Foxy Chess Analyzer — Revisão de Partida](docs/screenshots/game_review.png)
 
 ## Qual é a intenção deste projeto?
 
-Acreditamos que estudar suas próprias partidas de xadrez deve ser **gratuito, rápido e sem limites**. O **Foxy Chess Analyzer** é um projeto **open source independente** feito para qualquer jogador revisar suas partidas no próprio computador — **sem assinatura, sem limite diário de revisões, sem anúncios e sem depender de serviços pagos**.
+Acreditamos que estudar suas próprias partidas de xadrez deve ser **gratuito, rápido e sem limites**. O **Foxy Chess Analyzer** é um aplicativo desktop **independente e com código disponível** feito para qualquer jogador revisar suas partidas no próprio computador — **sem assinatura, sem limite diário de revisões, sem anúncios e sem depender de serviços pagos**.
 
-> **Aviso importante:** O Foxy Chess Analyzer é uma alternativa open source independente inspirada na experiência moderna de revisão de partidas. **Não** temos nenhuma afiliação oficial com o Chess.com e **não** reproduzimos seu algoritmo proprietário — todas as classificações, precisões e explicações são calculadas localmente pelo nosso próprio motor aberto (`foxy/review/`). Este aplicativo é exclusivo para **estudo e revisão de partidas já encerradas**, nunca para uso durante partidas em andamento.
+> **Aviso importante:** O Foxy Chess Analyzer é uma alternativa independente inspirada na experiência moderna de revisão de partidas. **Não** temos nenhuma afiliação oficial com o Chess.com e **não** reproduzimos seu algoritmo proprietário — todas as classificações, precisões e explicações são calculadas localmente pelo nosso próprio motor de revisão (`foxy/review/`). Este aplicativo é exclusivo para **estudo e revisão de partidas já encerradas**, nunca para uso durante partidas em andamento.
+
+---
+
+## Novidades e Recursos
+
+- **Interface Escura Premium Redesenhada:** Visual escuro refinado, limpo e confortável para longas sessões de estudo, com leitura clara da barra de avaliação e controles intuitivos.
+- **6 Idiomas Integrados:** **English** (padrão na primeira abertura), **Português**, **Español**, **Русский**, **简体中文** e **العربية** (com suporte completo a layout da direita para a esquerda / RTL). Troque de idioma quando quiser direto no app.
+- **5 Conjuntos de Peças e 5 Temas de Tabuleiro:** Personalize o visual no seletor **Tabuleiro e Peças** com prévia ao vivo — 5 conjuntos de peças (**Classic cburnett**, **Neo Tournament**, **Carved Wood**, **Minimalist Modern**, **Editorial Ink**) e 5 temas de cores (**Classic Wood**, **Tournament Green**, **Ocean Slate**, **Walnut Dark**, **Obsidian Night**).
+- **Efeitos Sonoros de Madeira:** Sons realistas de peças de madeira para lances, capturas, roque, xeque, promoção e fim de partida, com **controle de volume e botão de silenciar (mudo)**.
+- **Guia Rápido Integrado:** Clique no **ícone de livro** na barra superior a qualquer momento para consultar um guia prático de uso, classificações e atalhos.
+- **Revisão Completa (10 Classificações):** Brilhante (`!!`), Ótimo (`!`), Melhor (`★`), Excelente (`✓`), Bom (`•`), Livro (`B`), Imprecisão (`?!`), Erro (`?`), Perdido (`×`) e Erro grave (`??`), com ícones vetoriais próprios.
+- **Exploração Não Destrutiva de Variantes:** Teste lances alternativos diretamente no tabuleiro sem perder a linha principal nem apagar sua análise — volte à linha principal em 1 clique.
+- **Treinador de Erros em Flashcards (`Ctrl+M`):** Pratique seus próprios erros graves, erros e lances perdidos das partidas analisadas em formato de quebra-cabeças interativos com dica, solução e pontuação.
+- **Painel de Estatísticas e Aberturas (`Ctrl+T`):** Acompanhe sua precisão por fase (**Abertura / Meio-jogo / Final**), distribuição da qualidade dos lances e suas aberturas mais jogadas.
+- **Barra e Gráfico de Avaliação Interativos:** Clique no gráfico ou nas pílulas de classificação para saltar direto aos lances decisivos.
+- **Explicações Táticas Locais (sem IA paga):** Identifica garfos, cravadas, espetos, ataques/xeques descobertos, desvio/sobrecarga, eliminação do defensor, peças presas, peças penduradas (com SEE real), peões passados e mates forçados.
+- **Importação Prática e Histórico Local:** Partida de exemplo em 1 clique (*Opera Game*), aba **Colar PGN**, importação pública da API do **Lichess (`Ctrl+L`)** (por usuário ou URL/ID da partida, sem login), importação pública do **Chess.com (`Ctrl+I`)** (sem pedir senha), editor visual de posições (FEN), exportação de PGN anotado, base com **3.865 aberturas ECO** e banco local SQLite.
 
 ---
 
@@ -18,27 +37,34 @@ Acreditamos que estudar suas próprias partidas de xadrez deve ser **gratuito, r
 
 Você **não** precisa instalar Python nem digitar comandos para usar o Foxy:
 
-1. Acesse a aba **[Releases](https://github.com/FOXYZINHO-boop/foxy-chess-analyzer/releases)** do repositório e baixe o arquivo **`FoxyChessAnalyzer-Windows.zip`**.
+1. Acesse a aba **[Último Release](https://github.com/FOXYZINHO-boop/foxy-chess-analyzer/releases/latest)** do repositório e baixe o arquivo **`FoxyChessAnalyzer-Windows.zip`**.
 2. Clique com o botão direito no arquivo `.zip` baixado e escolha **Extrair tudo…**.
-3. Abra a pasta extraída e dê dois cliques em **`FoxyChessAnalyzer.exe`** — o Stockfish 19, as peças, os sons e o livro de aberturas já vêm prontos dentro!
+3. Abra a pasta extraída e dê dois cliques em **`FoxyChessAnalyzer.exe`** — o Stockfish 19, os 5 conjuntos de peças, os sons de madeira e o livro de aberturas já vêm prontos dentro!
 
-> *Sobre o aviso do Windows Defender (SmartScreen):* Como este é um projeto gratuito de código aberto sem certificado comercial pago, o Windows pode exibir "O Windows protegeu o computador" na primeira abertura. Basta clicar em **Mais informações → Executar assim mesmo**.
+> *Sobre o aviso do Windows Defender (SmartScreen):* Como este é um projeto gratuito da comunidade sem certificado comercial pago, o Windows pode exibir "O Windows protegeu o computador" na primeira abertura. Basta clicar em **Mais informações → Executar assim mesmo**.
 
 ---
 
 ## Como usar o aplicativo (passo a passo)
 
-1. **Testar em 1 clique:** Clique em **Exemplo** na barra superior para abrir a clássica *Opera Game* (Paul Morphy, 1858) e clique no botão laranja **Analisar partida**.
-2. **Revisar uma partida sua:**
-   - **Colando o PGN:** Clique na aba **Colar PGN** (ou no botão **Colar PGN** no topo), cole o texto PGN copiado do Chess.com/Lichess e clique em **Carregar e analisar**.
-   - **Puxando direto do Chess.com:** Clique em **Chess.com**, digite seu nome de usuário público (**nunca pedimos sua senha!**), escolha o mês e dê dois cliques na partida desejada.
-3. **Explorar a revisão:**
+1. **Escolha seu idioma e abra o Guia Rápido:** Na primeira execução o app abre em inglês — você pode mudar para **Português** (ou qualquer um dos 6 idiomas) diretamente no menu, e clicar no **ícone de livro** na barra superior sempre que quiser rever o Guia Rápido integrado.
+2. **Testar em 1 clique:** Clique em **Exemplo** na barra superior para abrir a clássica *Opera Game* (Paul Morphy, 1858) e clique em **Analisar partida**.
+3. **Revisar uma partida sua:**
+   - **Colando o PGN:** Clique em **Colar PGN**, cole o texto PGN copiado do Chess.com/Lichess e clique em **Carregar e analisar**.
+   - **Puxando direto do Lichess (`Ctrl+L`):** Clique em **Lichess**, digite qualquer nome de usuário público ou cole a URL/ID de uma partida (sem precisar de login), filtre por ritmo/resultado e dê dois cliques para importar.
+   - **Puxando direto do Chess.com (`Ctrl+I`):** Clique em **Chess.com**, digite seu nome de usuário público (**nunca pedimos sua senha!**), escolha o mês e dê dois cliques na partida desejada.
+4. **Personalizar tabuleiro, peças e sons:**
+   - Alterne entre os **5 conjuntos de peças** e **5 temas de cores do tabuleiro** (Classic Wood, Tournament Green, Ocean Slate, Walnut Dark e Obsidian Night) pelo seletor **Tabuleiro e Peças**.
+   - Ajuste o volume ou silencie os **sons de madeira** nos controles de áudio.
+5. **Explorar a revisão e treinar:**
    - Use as setas do teclado (`←` `→` `Home` `End`), clique na lista de lances ou passe o mouse/clique no **gráfico de avaliação**.
+   - Jogue lances fora da linha principal direto no tabuleiro para explorar **variantes não destrutivas** sem perder a partida ou a análise, e clique em **Voltar à linha principal** quando quiser.
+   - Abra **Erros (`Ctrl+M`)** para treinar seus próprios erros em flashcards, ou **Estatísticas (`Ctrl+T`)** para ver sua precisão por fase e aberturas favoritas.
    - Clique em qualquer pílula de classificação (ex.: **Erro grave**, **Ótimo**, **Brilhante**) para pular direto aos lances daquela categoria.
    - Passe o mouse sobre qualquer lance da tabela para ler a explicação tática.
    - **Desenhar setas de estudo:** clique com o **botão direito** e arraste no tabuleiro (cavalos fazem **seta em L** automaticamente!). Segure `Ctrl` (azul), `Shift` (verde) ou `Alt` (vermelho) para mudar a cor.
    - Pressione `F` para inverter o tabuleiro, `Espaço` para pausar/retomar análise ao vivo, `Ctrl+,` para ajustar profundidade/threads/sons e `F1` para ver todos os atalhos.
-4. **Histórico automático:** Toda partida analisada é salva no banco local (SQLite). Ao abrir novamente a mesma partida, a revisão carrega instantaneamente sem rodar o Stockfish de novo.
+6. **Histórico automático:** Toda partida analisada é salva no banco local (SQLite). Ao abrir novamente a mesma partida, a revisão carrega instantaneamente sem rodar o Stockfish de novo.
 
 ---
 
@@ -66,11 +92,10 @@ As explicações táticas (garfo, cravada, espeto, ataque/xeque descoberto, desv
 ## Limitações atuais (transparência)
 
 Queremos deixar claro o que o aplicativo ainda **não** faz:
-- **Sem árvore de subvariantes:** ao testar um lance diferente da partida no tabuleiro, ele substitui o restante da linha na visualização atual (mas não apaga o histórico salvo no banco).
-- **Importação direta do Lichess:** ainda não há botão direto para a API do Lichess — para partidas do Lichess, basta copiar o PGN e colar na aba **Colar PGN**.
+- **Variantes de nível único:** jogar fora da linha principal abre uma variante não destrutiva (preservando a partida e a análise), mas árvores complexas com múltiplas subvariantes aninhadas ainda não são salvas no PGN.
 - **Executável pronto só para Windows:** o `.zip` pronto é para Windows 10/11 (64-bit). No Linux e macOS, o app funciona rodando via Python 3.12.
 - **Apenas estudo e revisão:** o app não tem modo para jogar contra o computador e nunca deve ser usado em partidas em andamento.
-- **Critérios próprios:** a precisão estimada e os ícones de cada lance usam nosso algoritmo aberto e podem divergir dos resultados de outros sites.
+- **Critérios próprios:** a precisão estimada e os ícones de cada lance usam nosso algoritmo próprio e podem divergir dos resultados de outros sites.
 
 ---
 
@@ -101,5 +126,5 @@ python scripts/build_windows.py
 
 Sugestões, correções, posições táticas de teste e traduções são muito bem-vindas! Veja **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
-- **Licença do projeto:** GPLv3 ([`LICENSE`](LICENSE)).
-- **Licenças de terceiros:** Stockfish (GPLv3 + `Copying.txt`), python-chess (GPLv3), PySide6 (LGPLv3), peças cburnett e base ECO Lichess (CC0) — detalhes em [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+- **Licença do Foxy Chess Analyzer (código e ativos originais):** **PolyForm Noncommercial License 1.0.0** ([`LICENSE`](LICENSE)). 100% gratuito para uso pessoal, educacional e não comercial; **uso comercial e revenda são proibidos**.
+- **Licenças de terceiros:** Stockfish (GPLv3 + `Copying.txt`), python-chess (GPLv3), PySide6 (LGPLv3), requests (Apache-2.0), peças cburnett (BSD/GPL/GFDL) e base ECO Lichess (CC0) permanecem sob suas respectivas licenças — detalhes em [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).

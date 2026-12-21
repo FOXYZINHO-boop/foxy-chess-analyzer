@@ -6,6 +6,7 @@ from foxy import pgn_io
 from foxy.analysis_job import AnalysisJob
 from foxy.engine import StockfishEngine
 from foxy.game import GameModel
+from foxy.i18n import DEFAULT_LANGUAGE, LANGUAGES, get_language, is_rtl, load_all_keys, set_language
 from foxy.paths import find_stockfish
 from foxy.review import (
     BAD_CLASSES,
@@ -22,6 +23,7 @@ from foxy.review import (
     review_game,
     static_exchange_eval,
 )
+from foxy.review.criteria import class_label
 
 SF = find_stockfish()
 
@@ -139,7 +141,17 @@ def test_see_and_sacrifice_mechanics_deterministic():
     assert sac_legal.is_genuine is True and sac_legal.kind == "passivo"
 
 
-def test_tactical_motifs_deterministic():
+@pytest.fixture
+def pt_lang():
+    prev = get_language()
+    set_language("pt")
+    try:
+        yield
+    finally:
+        set_language(prev)
+
+
+def test_tactical_motifs_deterministic(pt_lang):
     # Garfo de cavalo: Nc7+ ataca rei e8 e torre a8
     b_fork = chess.Board("r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1")
     assert "garfo" in (detect_move_motif(b_fork, chess.Move.from_uci("d5c7")) or "")
@@ -174,7 +186,7 @@ def test_tactical_motifs_deterministic():
     assert "peão passado" in (detect_move_motif(b_end, chess.Move.from_uci("e5e6"), phase=GamePhase.FINAL) or "")
 
 
-def test_user_real_game_no_false_brilliants_with_real_stockfish(sf_engine):
+def test_user_real_game_no_false_brilliants_with_real_stockfish(sf_engine, pt_lang):
     """Partida completa Siciliana Acelerada (32 lances): elimina chuva de Brilhantes e valida análise profunda."""
     g = pgn_io.read_games(USER_GAME_PGN)[0]
     m = GameModel(g)
@@ -220,7 +232,7 @@ def test_user_real_game_no_false_brilliants_with_real_stockfish(sf_engine):
     assert len(rev.key_moments) >= 3
 
 
-def test_control_games_normal_moves_zero_brilliants_with_real_stockfish(sf_engine):
+def test_control_games_normal_moves_zero_brilliants_with_real_stockfish(sf_engine, pt_lang):
     """Partidas de controle (desenvolvimento, roque, trocas iguais, recapturas, tensão mútua): 0 Brilhantes."""
     control_pgns = {
         "RuyLopez": (
@@ -262,7 +274,7 @@ def test_control_games_normal_moves_zero_brilliants_with_real_stockfish(sf_engin
             assert "eliminação do defensor" not in bxb3.tactical_themes
 
 
-def test_classic_genuine_sacrifices_are_brilliant_with_real_stockfish(sf_engine):
+def test_classic_genuine_sacrifices_are_brilliant_with_real_stockfish(sf_engine, pt_lang):
     """Sacrifícios clássicos verdadeiros devem ser reconhecidos como Brilhante (!!)."""
     cases = [
         # Presente Grego autêntico (9. Bxh7+! Kxh7 10. Ng5+)
@@ -295,7 +307,7 @@ def test_classic_genuine_sacrifices_are_brilliant_with_real_stockfish(sf_engine)
     assert mr_bf.is_sacrifice is True
 
 
-def test_bad_sacrifices_and_blunders_never_brilliant_with_real_stockfish(sf_engine):
+def test_bad_sacrifices_and_blunders_never_brilliant_with_real_stockfish(sf_engine, pt_lang):
     """Sacrifícios ruins e penduras sem compensação viram Erro grave (??), nunca Brilhante."""
     # 4. Bxf7+?? na Italiana sem compensação
     mr_bad_sac, _ = _review_single_move(
@@ -346,3 +358,41 @@ def test_missed_win_and_only_move_classes_with_real_stockfish(sf_engine):
     )
     assert mr_missed.move_class == MoveClass.PERDIDO
     assert "Bxh7+" in mr_missed.explanation
+
+
+def test_i18n_review_english_default_and_catalog_parity():
+    prev = get_language()
+    try:
+        set_language(DEFAULT_LANGUAGE)
+        assert DEFAULT_LANGUAGE == "en"
+        assert get_language() == "en"
+        assert is_rtl("en") is False
+        assert is_rtl("ar") is True
+        assert class_label(MoveClass.BRILHANTE) == "Brilliant"
+        assert class_label(MoveClass.ERRO_GRAVE) == "Blunder"
+
+        b_fork = chess.Board("r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1")
+        assert "fork" in (detect_move_motif(b_fork, chess.Move.from_uci("d5c7")) or "").lower()
+
+        b_pin = chess.Board("4k3/8/2n5/8/8/8/4B3/4K3 w - - 0 1")
+        assert "pins" in (detect_move_motif(b_pin, chess.Move.from_uci("e2b5")) or "").lower()
+
+        all_keys = load_all_keys()
+        assert list(all_keys.keys()) == list(LANGUAGES.keys()) == ["en", "pt", "es", "ru", "zh", "ar"]
+        en_keys = all_keys["en"]
+        assert len(en_keys) > 100
+        for code, keys in all_keys.items():
+            assert keys == en_keys, f"Key mismatch for {code}: missing={en_keys - keys}, extra={keys - en_keys}"
+
+        set_language("pt")
+        assert class_label(MoveClass.BRILHANTE) == "Brilhante"
+        set_language("es")
+        assert class_label(MoveClass.BRILHANTE) == "Brillante"
+        set_language("ru")
+        assert class_label(MoveClass.BRILHANTE) == "Блестящий"
+        set_language("zh")
+        assert class_label(MoveClass.BRILHANTE) == "妙手"
+        set_language("ar")
+        assert class_label(MoveClass.BRILHANTE) == "عبقرية"
+    finally:
+        set_language(prev)

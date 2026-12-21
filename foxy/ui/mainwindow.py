@@ -1,22 +1,32 @@
-"""Janela principal: tabuleiro + barra de avaliação + painel de análise e lances."""
+"""Main window: chessboard + eval bar + Game Review & move analysis panel."""
 from __future__ import annotations
+
 from pathlib import Path
-from typing import Optional
-import chess, chess.pgn
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog,
-                               QLabel, QMainWindow, QMessageBox, QPlainTextEdit, QDialog, QDialogButtonBox, QProgressBar,
-                               QPushButton, QSizePolicy, QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QToolBar,
-                               QVBoxLayout, QWidget, QHeaderView)
+from typing import Dict, Optional
+
+import chess
+import chess.pgn
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout,
+    QHeaderView, QInputDialog, QLabel, QMainWindow, QMenu, QMessageBox,
+    QPlainTextEdit, QProgressBar, QPushButton, QSizePolicy, QSplitter, QTabWidget,
+    QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QVBoxLayout, QWidget,
+)
+
 from .. import evalutil, pgn_io
 from ..analysis_job import GameAnalysis, JobProgress, format_duration
 from ..analysis_service import AnalysisService
-from ..config import PRESETS, Settings
+from ..config import PRESETS, Settings, preset_label
 from ..engine import PositionAnalysis, StockfishEngine
 from ..game import GameModel
+from ..i18n import get_language, is_rtl, list_languages, set_language, t
 from ..paths import find_stockfish
-from ..review import BAD_CLASSES, GameReview, MoveReview, ReviewCriteria, default_opening_book, review_game
+from ..review import (
+    BAD_CLASSES, GameReview, MoveReview, ReviewCriteria, default_opening_book, review_game,
+)
+from ..review.criteria import class_label
 from ..sound import SoundPlayer
 from ..storage import Storage
 from .app_icon import create_app_icon
@@ -24,13 +34,16 @@ from .badges import badge_icon
 from .board import BoardWidget
 from .chesscom_dialog import ChessComDialog
 from .evalbar import EvalBar
+from .guide_dialog import GuideDialog
 from .history_dialog import HistoryDialog
+from .icons import guide_icon, language_icon, pieces_icon, settings_icon, sound_icon
+from .lichess_dialog import LichessDialog
+from .mistakes_dialog import MistakesDialog
+from .piece_selector import PieceSelectorDialog
 from .position_editor import PositionEditorDialog
 from .review_panel import ReviewPanel
 from .settings_dialog import SettingsDialog
-
-NO_ENGINE_MSG = ("Stockfish não encontrado.\nExecute:  python scripts/fetch_stockfish.py\n"
-                 "ou selecione o executável em Configurações (Ctrl+,).")
+from .stats_dialog import StatsDialog
 
 SAMPLE_OPERA_GAME = (
     '[Event "Opera Game"]\n'
@@ -49,16 +62,26 @@ SAMPLE_OPERA_GAME = (
 class MainWindow(QMainWindow):
     def __init__(self, settings: Optional[Settings] = None, storage: Optional[Storage] = None):
         super().__init__()
-        self.setWindowTitle("Foxy Chess Analyzer")
-        self.setWindowIcon(create_app_icon())
-        self.resize(1200, 780)
-        self.setMinimumSize(820, 560)
         self.storage = storage or Storage()
         self.settings = settings or Settings.load(self.storage)
-        self.sound = SoundPlayer(enabled=self.settings.sound_enabled)
+
+        # Initialize active language before building any UI text
+        self.settings.language = set_language(self.settings.language)
+
+        self.setWindowTitle(t("app.name"))
+        self.setWindowIcon(create_app_icon())
+        self.resize(1280, 800)
+        self.setMinimumSize(920, 600)
+
+        self.sound = SoundPlayer(
+            enabled=self.settings.sound_enabled,
+            volume=self.settings.sound_volume,
+        )
         self.model = GameModel()
+        self.game = self.model
         self._token = 0
         self._job_id = 0
+        self._has_loaded_game = False
         self.game_analysis: Optional[GameAnalysis] = None
         self.game_review: Optional[GameReview] = None
         self._pos_analyses: dict[int, PositionAnalysis] = {}
@@ -67,9 +90,10 @@ class MainWindow(QMainWindow):
         self._game_source = "pgn"
         self._game_source_id = ""
         self._game_time_class = ""
-        d, t, h = self.settings.effective()
+
+        d, th, h = self.settings.effective()
         self._engine_path = find_stockfish(self.settings.stockfish_path)
-        self.engine = StockfishEngine(self._engine_path, t, h) if self._engine_path else None
+        self.engine = StockfishEngine(self._engine_path, th, h) if self._engine_path else None
         self.service = AnalysisService(self.engine, self)
         self.service.updated.connect(self._on_analysis)
         self.service.failed.connect(self._on_failed)
@@ -83,77 +107,224 @@ class MainWindow(QMainWindow):
         self._build_toolbar()
         self._build_menu()
         self._build_shortcuts()
+        self._apply_layout_direction()
+        self.retranslate_ui()
         self._refresh_position()
         if not self.engine:
-            self.engine_lines.setText(NO_ENGINE_MSG)
+            self.engine_lines.setText(t("engine.no_engine"))
 
-    # ---------- construção ----------
+    # ---------- layout direction & i18n ----------
+    def _apply_layout_direction(self) -> None:
+        direction = Qt.RightToLeft if is_rtl() else Qt.LeftToRight
+        app = QApplication.instance()
+        if app is not None:
+            app.setLayoutDirection(direction)
+        self.setLayoutDirection(direction)
+        # Chessboard (a-h, 1-8) and eval bar ALWAYS remain standard LTR
+        self.board.setLayoutDirection(Qt.LeftToRight)
+        self.evalbar.setLayoutDirection(Qt.LeftToRight)
+
+    def set_app_language(self, code: str) -> None:
+        norm = set_language(code)
+        self.settings.language = norm
+        self.settings.save(self.storage)
+        self._apply_layout_direction()
+        self.retranslate_ui()
+        if self.game_review is not None and self._pos_analyses:
+            self._build_review()
+        self._refresh_position(animate=False)
+
+    def set_piece_set(self, set_id: str) -> None:
+        self.settings.piece_set = set_id
+        self.settings.save(self.storage)
+        self.board.set_piece_set(set_id)
+
+    def set_board_theme(self, theme_id: str) -> None:
+        self.settings.board_theme = theme_id
+        self.settings.save(self.storage)
+        self.board.set_board_theme(theme_id)
+
+    def _toggle_sound(self) -> None:
+        self.settings.sound_enabled = not self.settings.sound_enabled
+        self.sound.set_enabled(self.settings.sound_enabled)
+        self.settings.save(self.storage)
+        self._update_sound_button()
+
+    def _update_sound_button(self) -> None:
+        on = self.settings.sound_enabled
+        self.tb_sound_btn.setIcon(sound_icon(on, 16))
+        self.tb_sound_btn.setToolTip(t("toolbar.sound_on_tip") if on else t("toolbar.sound_off_tip"))
+
+    def retranslate_ui(self) -> None:
+        self.setWindowTitle(t("app.name"))
+
+        # Header card (only overwrite placeholder text if no game loaded)
+        if not self._has_loaded_game:
+            self.title.setText(t("app.new_game"))
+            self.subtitle.setText(t("app.subtitle_empty"))
+        else:
+            self._update_game_header()
+
+        # Tabs (escape '&' so Qt does not treat it as a mnemonic)
+        self.tabs.setTabText(0, t("tabs.review_moves").replace("&", "&&"))
+        self.tabs.setTabText(1, t("tabs.paste_pgn").replace("&", "&&"))
+
+        # Engine card
+        self._sync_preset_combo()
+        self.live_btn.setText(t("engine.live"))
+        self.live_btn.setToolTip(t("engine.live_tip"))
+        self.cfg_btn.setText(t("engine.config_short"))
+        self.cfg_btn.setToolTip(t("engine.config_tip"))
+        self.analyze_btn.setText(
+            t("engine.cancel_analysis") if self.service.is_job_running() else t("engine.analyze_game")
+        )
+        if not self.engine:
+            self.engine_lines.setText(t("engine.no_engine"))
+            self.engine_status.setText(t("engine.unavailable"))
+
+        # Move table headers & variation banner
+        self.table.setHorizontalHeaderLabels([t("review.col_num"), t("app.white"), t("app.black")])
+        self.variation_return_btn.setText(t("variation.return_btn"))
+        self.variation_return_btn.setToolTip(t("variation.return_tip"))
+        self._update_variation_banner()
+
+        # Nav buttons
+        self.nav_start_btn.setToolTip(t("board.nav_start_tip"))
+        self.nav_prev_btn.setToolTip(t("board.nav_prev_tip"))
+        self.nav_next_btn.setToolTip(t("board.nav_next_tip"))
+        self.nav_end_btn.setToolTip(t("board.nav_end_tip"))
+        self.nav_flip_btn.setText(t("board.flip"))
+        self.nav_flip_btn.setToolTip(t("board.flip_tip"))
+
+        # Paste PGN tab
+        self.pgn_hdr.setText(t("pgn.header"))
+        self.pgn_input.setAccessibleName(t("pgn.input_name"))
+        self.pgn_input.setPlaceholderText(t("pgn.placeholder"))
+        self.paste_clip_btn.setText(t("pgn.paste_clipboard"))
+        self.clear_pgn_btn.setText(t("app.clear"))
+        self.load_only_btn.setText(t("pgn.load_only"))
+        self.load_analyze_btn.setText(t("pgn.load_analyze"))
+
+        # Toolbar
+        self.toolbar.setWindowTitle(t("toolbar.title"))
+        for key, act in self._tb_actions.items():
+            act.setText(t(f"toolbar.{key}"))
+            act.setToolTip(t(f"toolbar.{key}_tip"))
+        self.tb_pieces_btn.setText(t("toolbar.pieces"))
+        self.tb_pieces_btn.setToolTip(t("toolbar.pieces_tip"))
+        cur_lang = get_language()
+        self.tb_lang_btn.setText(cur_lang.upper())
+        self.tb_lang_btn.setToolTip(t("toolbar.language_tip"))
+        for code, act in self._lang_actions.items():
+            act.setChecked(code == cur_lang)
+        self._update_sound_button()
+        self.tb_guide_btn.setToolTip(t("toolbar.guide_tip"))
+        self.tb_settings_btn.setToolTip(t("toolbar.settings_tip"))
+
+        # Menu bar
+        self.m_file.setTitle(t("menu.file"))
+        self.m_view.setTitle(t("menu.view"))
+        self.m_analysis.setTitle(t("menu.analysis"))
+        self.m_help.setTitle(t("menu.help"))
+        for key, act in self._menu_actions.items():
+            act.setText(t(key))
+
+        # Child widgets
+        self.board.retranslate_ui()
+        self.evalbar.retranslate_ui()
+        self.review_panel.retranslate_ui()
+
+        self.statusBar().showMessage(t("app.ready"))
+
+    # ---------- UI construction ----------
     def _build_ui(self) -> None:
-        root = QWidget(); self.setCentralWidget(root)
-        lay = QHBoxLayout(root); lay.setContentsMargins(10, 10, 10, 10); lay.setSpacing(8)
+        root = QWidget()
+        self.setCentralWidget(root)
+        lay = QHBoxLayout(root)
+        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setSpacing(10)
 
         splitter = QSplitter(Qt.Horizontal)
         splitter.setHandleWidth(6)
+        splitter.setChildrenCollapsible(False)
         lay.addWidget(splitter)
 
         left_w = QWidget()
+        left_w.setMinimumWidth(360)
         left_lay = QHBoxLayout(left_w)
         left_lay.setContentsMargins(0, 0, 0, 0)
-        left_lay.setSpacing(8)
+        left_lay.setSpacing(10)
         self.evalbar = EvalBar()
-        self.evalbar.setAccessibleName("Barra de avaliação")
-        self.board = BoardWidget()
+        self.board = BoardWidget(
+            piece_set=self.settings.piece_set,
+            board_theme=self.settings.board_theme,
+        )
+        self.board_widget = self.board
         self.board.moveMade.connect(self._on_user_move)
         left_lay.addWidget(self.evalbar)
         left_lay.addWidget(self.board, 1)
         splitter.addWidget(left_w)
 
         right_w = QWidget()
-        right_w.setMinimumWidth(360)
+        right_w.setMinimumWidth(370)
         side_root = QVBoxLayout(right_w)
         side_root.setContentsMargins(4, 0, 0, 0)
         side_root.setSpacing(8)
         splitter.addWidget(right_w)
         splitter.setStretchFactor(0, 5)
         splitter.setStretchFactor(1, 3)
-        splitter.setSizes([740, 440])
+        splitter.setSizes([790, 450])
 
-        card = QFrame(); card.setObjectName("card"); cl = QVBoxLayout(card)
-        cl.setContentsMargins(12, 10, 12, 10); cl.setSpacing(3)
-        self.title = QLabel("Nova partida"); self.title.setObjectName("title"); self.title.setWordWrap(True)
-        self.subtitle = QLabel("Cole um PGN ou importe do Chess.com para revisar"); self.subtitle.setObjectName("muted"); self.subtitle.setWordWrap(True)
-        cl.addWidget(self.title); cl.addWidget(self.subtitle)
+        # Game title card
+        card = QFrame()
+        card.setObjectName("card")
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(12, 10, 12, 10)
+        cl.setSpacing(3)
+        self.title = QLabel()
+        self.title.setObjectName("title")
+        self.title.setWordWrap(True)
+        self.subtitle = QLabel()
+        self.subtitle.setObjectName("muted")
+        self.subtitle.setWordWrap(True)
+        cl.addWidget(self.title)
+        cl.addWidget(self.subtitle)
         side_root.addWidget(card)
 
         self.tabs = QTabWidget()
         side_root.addWidget(self.tabs, 1)
 
-        # ---- Aba 1: Revisão & Lances ----
+        # ---- Tab 1: Review & Moves ----
         tab_rev = QWidget()
         side = QVBoxLayout(tab_rev)
         side.setContentsMargins(0, 4, 0, 0)
         side.setSpacing(8)
 
-        card2 = QFrame(); card2.setObjectName("card"); c2 = QVBoxLayout(card2)
-        c2.setContentsMargins(10, 10, 10, 10); c2.setSpacing(6)
-        row = QHBoxLayout(); row.setSpacing(6)
+        card2 = QFrame()
+        card2.setObjectName("card")
+        c2 = QVBoxLayout(card2)
+        c2.setContentsMargins(10, 10, 10, 10)
+        c2.setSpacing(7)
+
+        row = QHBoxLayout()
+        row.setSpacing(6)
         self.preset = QComboBox()
-        self._sync_preset_combo()
         self.preset.currentIndexChanged.connect(self._on_preset)
-        self.live_btn = QPushButton("Ao vivo"); self.live_btn.setCheckable(True)
+        self.live_btn = QPushButton()
+        self.live_btn.setCheckable(True)
         self.live_btn.setCursor(Qt.PointingHandCursor)
-        self.live_btn.setToolTip("Ativar ou pausar análise ao vivo (Espaço)")
         self.live_btn.setChecked(self.settings.live_analysis)
         self.live_btn.toggled.connect(self._on_live_toggle)
-        self.cfg_btn = QPushButton("Config…")
+        self.cfg_btn = QPushButton()
         self.cfg_btn.setCursor(Qt.PointingHandCursor)
-        self.cfg_btn.setToolTip("Configurações do motor (Ctrl+,)")
         self.cfg_btn.clicked.connect(self.open_settings)
-        row.addWidget(self.preset, 1); row.addWidget(self.live_btn); row.addWidget(self.cfg_btn)
+        row.addWidget(self.preset, 1)
+        row.addWidget(self.live_btn)
+        row.addWidget(self.cfg_btn)
         c2.addLayout(row)
 
         job_row = QHBoxLayout()
-        self.analyze_btn = QPushButton("Analisar partida")
+        self.analyze_btn = QPushButton()
         self.analyze_btn.setObjectName("primary")
         self.analyze_btn.setCursor(Qt.PointingHandCursor)
         self.analyze_btn.setEnabled(self.engine is not None)
@@ -163,16 +334,21 @@ class MainWindow(QMainWindow):
 
         self.job_bar = QProgressBar()
         self.job_bar.setVisible(False)
-        self.job_info = QLabel(""); self.job_info.setObjectName("muted")
+        self.job_info = QLabel("")
+        self.job_info.setObjectName("muted")
         self.job_info.setVisible(False)
         c2.addWidget(self.job_bar)
         c2.addWidget(self.job_info)
 
-        self.engine_status = QLabel("Motor parado"); self.engine_status.setObjectName("muted")
-        self.engine_lines = QLabel(""); self.engine_lines.setWordWrap(True)
-        self.engine_lines.setTextFormat(Qt.RichText); self.engine_lines.setMinimumHeight(82)
+        self.engine_status = QLabel(t("engine.stopped"))
+        self.engine_status.setObjectName("muted")
+        self.engine_lines = QLabel("")
+        self.engine_lines.setWordWrap(True)
+        self.engine_lines.setTextFormat(Qt.RichText)
+        self.engine_lines.setMinimumHeight(76)
         self.engine_lines.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-        c2.addWidget(self.engine_status); c2.addWidget(self.engine_lines)
+        c2.addWidget(self.engine_status)
+        c2.addWidget(self.engine_lines)
         side.addWidget(card2)
 
         self.review_panel = ReviewPanel()
@@ -181,8 +357,37 @@ class MainWindow(QMainWindow):
         self.review_panel.retryCancelled.connect(self._exit_retry)
         side.addWidget(self.review_panel)
 
+        # Subtle amber-tinted Variation Banner (visible only while exploring a side-line)
+        self.variation_banner = QFrame()
+        self.variation_banner.setObjectName("variation_banner")
+        self.variation_banner.setStyleSheet(
+            "QFrame#variation_banner {"
+            "  background: rgba(245, 158, 11, 0.14);"
+            "  border: 1px solid rgba(245, 158, 11, 0.45);"
+            "  border-radius: 8px;"
+            "}"
+            "QFrame#variation_banner QLabel { background: transparent; border: none; color: #fcd34d; font-size: 12px; font-weight: 600; }"
+        )
+        vb_lay = QHBoxLayout(self.variation_banner)
+        vb_lay.setContentsMargins(10, 6, 8, 6)
+        vb_lay.setSpacing(8)
+        self.variation_lbl = QLabel("")
+        self.variation_lbl.setWordWrap(True)
+        self.variation_return_btn = QPushButton()
+        self.variation_return_btn.setCursor(Qt.PointingHandCursor)
+        self.variation_return_btn.setFocusPolicy(Qt.NoFocus)
+        self.variation_return_btn.setStyleSheet(
+            "QPushButton { background: rgba(245, 158, 11, 0.22); border: 1px solid #f59e0b;"
+            "  color: #fef3c7; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; }"
+            "QPushButton:hover { background: #f59e0b; color: #0d1117; }"
+        )
+        self.variation_return_btn.clicked.connect(self._exit_variation)
+        vb_lay.addWidget(self.variation_lbl, 1)
+        vb_lay.addWidget(self.variation_return_btn)
+        self.variation_banner.setVisible(False)
+        side.addWidget(self.variation_banner)
+
         self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["#", "Brancas", "Pretas"])
         self.table.verticalHeader().setVisible(False)
         self.table.verticalHeader().setDefaultSectionSize(28)
         self.table.setAlternatingRowColors(True)
@@ -194,149 +399,283 @@ class MainWindow(QMainWindow):
         self.table.setShowGrid(False)
         hh = self.table.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        hh.setSectionResizeMode(1, QHeaderView.Stretch); hh.setSectionResizeMode(2, QHeaderView.Stretch)
+        hh.setSectionResizeMode(1, QHeaderView.Stretch)
+        hh.setSectionResizeMode(2, QHeaderView.Stretch)
         self.table.cellClicked.connect(self._on_cell)
         side.addWidget(self.table, 1)
 
-        nav = QHBoxLayout(); nav.setSpacing(6)
-        for text, tip, fn in (
-            ("|<", "Início (Home)", lambda: self._goto(0)),
-            ("‹", "Lance anterior (←)", lambda: self._goto(self.model.ply - 1)),
-            ("›", "Próximo lance (→)", lambda: self._goto(self.model.ply + 1)),
-            (">|", "Fim (End)", lambda: self._goto(10**6)),
-            ("Inverter", "Inverter tabuleiro (F)", self._flip),
+        nav = QHBoxLayout()
+        nav.setSpacing(6)
+        self.nav_start_btn = QPushButton("|<")
+        self.nav_prev_btn = QPushButton("‹")
+        self.nav_next_btn = QPushButton("›")
+        self.nav_end_btn = QPushButton(">|")
+        self.nav_flip_btn = QPushButton()
+        for b, fn in (
+            (self.nav_start_btn, lambda: self._goto(0)),
+            (self.nav_prev_btn, self._prev_move),
+            (self.nav_next_btn, self._next_move),
+            (self.nav_end_btn, lambda: self._goto(10**6)),
+            (self.nav_flip_btn, self._flip),
         ):
-            b = QPushButton(text)
-            b.setToolTip(tip)
+            b.setObjectName("nav_btn")
             b.setCursor(Qt.PointingHandCursor)
             b.setFocusPolicy(Qt.NoFocus)
             b.clicked.connect(fn)
             nav.addWidget(b)
         side.addLayout(nav)
-        self.tabs.addTab(tab_rev, "Revisão e Lances")
+        self.tabs.addTab(tab_rev, "")
 
-        # ---- Aba 2: Colar PGN direto ----
+        # ---- Tab 2: Paste PGN ----
         tab_pgn = QWidget()
         pl = QVBoxLayout(tab_pgn)
         pl.setContentsMargins(0, 6, 0, 0)
         pl.setSpacing(8)
 
-        pgn_hdr = QLabel("Cole abaixo o PGN completo da sua partida (Chess.com, Lichess ou arquivo):")
-        pgn_hdr.setObjectName("muted")
-        pgn_hdr.setWordWrap(True)
-        pl.addWidget(pgn_hdr)
+        self.pgn_hdr = QLabel()
+        self.pgn_hdr.setObjectName("muted")
+        self.pgn_hdr.setWordWrap(True)
+        pl.addWidget(self.pgn_hdr)
 
         self.pgn_input = QPlainTextEdit()
-        self.pgn_input.setAccessibleName("Campo para colar PGN")
-        self.pgn_input.setPlaceholderText(
-            '[Event "Live Chess"]\n[White "JogadorA"]\n[Black "JogadorB"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 ...'
-        )
         pl.addWidget(self.pgn_input, 1)
 
-        pgn_tools = QHBoxLayout(); pgn_tools.setSpacing(6)
-        paste_clip_btn = QPushButton("Colar da área de transferência")
-        paste_clip_btn.clicked.connect(self._paste_clipboard_to_input)
-        clear_pgn_btn = QPushButton("Limpar")
-        clear_pgn_btn.clicked.connect(self.pgn_input.clear)
-        pgn_tools.addWidget(paste_clip_btn, 1)
-        pgn_tools.addWidget(clear_pgn_btn)
+        pgn_tools = QHBoxLayout()
+        pgn_tools.setSpacing(6)
+        self.paste_clip_btn = QPushButton()
+        self.paste_clip_btn.setCursor(Qt.PointingHandCursor)
+        self.paste_clip_btn.clicked.connect(self._paste_clipboard_to_input)
+        self.clear_pgn_btn = QPushButton()
+        self.clear_pgn_btn.setCursor(Qt.PointingHandCursor)
+        self.clear_pgn_btn.clicked.connect(self.pgn_input.clear)
+        pgn_tools.addWidget(self.paste_clip_btn, 1)
+        pgn_tools.addWidget(self.clear_pgn_btn)
         pl.addLayout(pgn_tools)
 
-        pgn_acts = QHBoxLayout(); pgn_acts.setSpacing(6)
-        load_only_btn = QPushButton("Carregar partida")
-        load_only_btn.clicked.connect(lambda: self.load_pasted_pgn(auto_analyze=False))
-        load_analyze_btn = QPushButton("Carregar e analisar")
-        load_analyze_btn.setObjectName("primary")
-        load_analyze_btn.clicked.connect(lambda: self.load_pasted_pgn(auto_analyze=True))
-        pgn_acts.addWidget(load_only_btn)
-        pgn_acts.addWidget(load_analyze_btn, 1)
+        pgn_acts = QHBoxLayout()
+        pgn_acts.setSpacing(6)
+        self.load_only_btn = QPushButton()
+        self.load_only_btn.setCursor(Qt.PointingHandCursor)
+        self.load_only_btn.clicked.connect(lambda: self.load_pasted_pgn(auto_analyze=False))
+        self.load_analyze_btn = QPushButton()
+        self.load_analyze_btn.setObjectName("primary")
+        self.load_analyze_btn.setCursor(Qt.PointingHandCursor)
+        self.load_analyze_btn.clicked.connect(lambda: self.load_pasted_pgn(auto_analyze=True))
+        pgn_acts.addWidget(self.load_only_btn)
+        pgn_acts.addWidget(self.load_analyze_btn, 1)
         pl.addLayout(pgn_acts)
 
-        self.tabs.addTab(tab_pgn, "Colar PGN")
-        self.statusBar().showMessage("Pronto")
+        self.tabs.addTab(tab_pgn, "")
 
     def _build_toolbar(self) -> None:
-        tb = QToolBar("Ações rápidas", self)
+        tb = QToolBar(self)
         tb.setMovable(False)
         tb.setFloatable(False)
+        tb.setIconSize(QSize(16, 16))
         self.addToolBar(Qt.TopToolBarArea, tb)
-        for text, tip, fn in (
-            ("Colar PGN", "Abrir área para colar PGN (Ctrl+V)", self.paste_pgn),
-            ("Abrir PGN", "Abrir arquivo .pgn (Ctrl+O)", self.open_pgn),
-            ("Chess.com", "Importar partidas públicas do Chess.com (Ctrl+I)", self.import_chesscom),
-            ("Exemplo", "Carregar partida clássica de exemplo (Opera Game, 1858)", self.load_sample_game),
-            ("Histórico", "Abrir revisões salvas no banco local (Ctrl+H)", self.open_history),
-            ("Editar posição", "Montar posição personalizada / FEN (Ctrl+E)", self.edit_position),
-            ("Exportar PGN", "Exportar PGN anotado com avaliações (Ctrl+S)", self.export_pgn),
+        self.toolbar = tb
+
+        self._tb_actions: Dict[str, QAction] = {}
+        for key, fn in (
+            ("paste_pgn", self.paste_pgn),
+            ("open_pgn", self.open_pgn),
+            ("chesscom", self.import_chesscom),
+            ("lichess", self.import_lichess),
+            ("sample", self.load_sample_game),
+            ("history", self.open_history),
+            ("mistakes", self.open_mistakes_trainer),
+            ("stats", self.open_stats_dashboard),
+            ("edit_position", self.edit_position),
+            ("export_pgn", self.export_pgn),
         ):
-            act = QAction(text, self)
-            act.setToolTip(tip)
+            act = QAction(self)
             act.triggered.connect(fn)
             tb.addAction(act)
+            self._tb_actions[key] = act
+
         spacer = QWidget()
+        spacer.setStyleSheet("background: transparent;")
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         tb.addWidget(spacer)
-        cfg_act = QAction("Configurações", self)
-        cfg_act.setToolTip("Configurações do motor (Ctrl+,)")
-        cfg_act.triggered.connect(self.open_settings)
-        tb.addAction(cfg_act)
+
+        # Quick Piece Set button
+        self.tb_pieces_btn = QToolButton(tb)
+        self.tb_pieces_btn.setIcon(pieces_icon(size=16))
+        self.tb_pieces_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.tb_pieces_btn.setCursor(Qt.PointingHandCursor)
+        self.tb_pieces_btn.clicked.connect(self.open_piece_selector)
+        tb.addWidget(self.tb_pieces_btn)
+
+        # Quick Language Selector button + dropdown menu
+        self.tb_lang_btn = QToolButton(tb)
+        self.tb_lang_btn.setIcon(language_icon(size=16))
+        self.tb_lang_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.tb_lang_btn.setPopupMode(QToolButton.InstantPopup)
+        self.tb_lang_btn.setCursor(Qt.PointingHandCursor)
+
+        self._lang_menu = QMenu(self)
+        lang_group = QActionGroup(self)
+        lang_group.setExclusive(True)
+        self._lang_actions: Dict[str, QAction] = {}
+        for entry in list_languages():
+            code = str(entry["code"])
+            act = QAction(str(entry["name"]), self)
+            act.setCheckable(True)
+            act.setChecked(code == get_language())
+            act.triggered.connect(lambda _=False, c=code: self.set_app_language(c))
+            lang_group.addAction(act)
+            self._lang_menu.addAction(act)
+            self._lang_actions[code] = act
+        self.tb_lang_btn.setMenu(self._lang_menu)
+        tb.addWidget(self.tb_lang_btn)
+
+        # Quick Mute / Unmute button
+        self.tb_sound_btn = QToolButton(tb)
+        self.tb_sound_btn.setCursor(Qt.PointingHandCursor)
+        self.tb_sound_btn.clicked.connect(self._toggle_sound)
+        tb.addWidget(self.tb_sound_btn)
+
+        # Discreet vector Book Icon — Quick Guide
+        self.tb_guide_btn = QToolButton(tb)
+        self.tb_guide_btn.setIcon(guide_icon(size=16))
+        self.tb_guide_btn.setCursor(Qt.PointingHandCursor)
+        self.tb_guide_btn.clicked.connect(self.show_guide)
+        tb.addWidget(self.tb_guide_btn)
+
+        # Settings icon button
+        self.tb_settings_btn = QToolButton(tb)
+        self.tb_settings_btn.setIcon(settings_icon(size=16))
+        self.tb_settings_btn.setCursor(Qt.PointingHandCursor)
+        self.tb_settings_btn.clicked.connect(self.open_settings)
+        tb.addWidget(self.tb_settings_btn)
 
     def _build_menu(self) -> None:
-        m = self.menuBar().addMenu("&Arquivo")
-        for text, fn, key in (
-            ("Abrir PGN…", self.open_pgn, "Ctrl+O"),
-            ("Colar PGN…", self.paste_pgn, "Ctrl+V"),
-            ("Importar do Chess.com…", self.import_chesscom, "Ctrl+I"),
-            ("Histórico de revisões…", self.open_history, "Ctrl+H"),
-            ("Importar FEN…", self.import_fen, "Ctrl+F"),
-            ("Criar posição personalizada…", self.edit_position, "Ctrl+E"),
-            ("Exportar PGN anotado…", self.export_pgn, "Ctrl+S"),
-            ("Nova posição inicial", self.new_game, "Ctrl+N"),
+        self._menu_actions: Dict[str, QAction] = {}
+
+        self.m_file = self.menuBar().addMenu("")
+        for key, fn, shortcut in (
+            ("menu.file.open_pgn", self.open_pgn, "Ctrl+O"),
+            ("menu.file.paste_pgn", self.paste_pgn, "Ctrl+V"),
+            ("menu.file.import_chesscom", self.import_chesscom, "Ctrl+I"),
+            ("menu.file.import_lichess", self.import_lichess, "Ctrl+L"),
+            ("menu.file.history", self.open_history, "Ctrl+H"),
+            ("menu.file.import_fen", self.import_fen, "Ctrl+F"),
+            ("menu.file.edit_position", self.edit_position, "Ctrl+E"),
+            ("menu.file.export_pgn", self.export_pgn, "Ctrl+S"),
+            ("menu.file.new_game", self.new_game, "Ctrl+N"),
         ):
-            a = QAction(text, self); a.setShortcut(QKeySequence(key)); a.triggered.connect(fn); m.addAction(a)
-        m.addSeparator()
-        q = QAction("Sair", self); q.triggered.connect(self.close); m.addAction(q)
-        v = self.menuBar().addMenu("&Visualizar")
-        a = QAction("Inverter tabuleiro", self); a.setShortcut("F"); a.triggered.connect(self._flip); v.addAction(a)
-        an = self.menuBar().addMenu("&Análise")
-        a_full = QAction("Analisar partida inteira", self); a_full.setShortcut("Ctrl+Shift+A")
-        a_full.triggered.connect(self.toggle_game_analysis); an.addAction(a_full)
-        an.addSeparator()
-        a_cfg = QAction("Configurações…", self); a_cfg.setShortcut("Ctrl+,")
-        a_cfg.triggered.connect(self.open_settings); an.addAction(a_cfg)
-        hlp = self.menuBar().addMenu("A&juda")
-        a_keys = QAction("Atalhos e dicas…", self); a_keys.setShortcut("F1")
-        a_keys.triggered.connect(self.show_shortcuts_help); hlp.addAction(a_keys)
+            a = QAction(self)
+            a.setShortcut(QKeySequence(shortcut))
+            a.triggered.connect(fn)
+            self.m_file.addAction(a)
+            self._menu_actions[key] = a
+        self.m_file.addSeparator()
+        q = QAction(self)
+        q.triggered.connect(self.close)
+        self.m_file.addAction(q)
+        self._menu_actions["menu.file.quit"] = q
+
+        self.m_view = self.menuBar().addMenu("")
+        a_flip = QAction(self)
+        a_flip.setShortcut("F")
+        a_flip.triggered.connect(self._flip)
+        self.m_view.addAction(a_flip)
+        self._menu_actions["menu.view.flip_board"] = a_flip
+
+        self.m_analysis = self.menuBar().addMenu("")
+        a_full = QAction(self)
+        a_full.setShortcut("Ctrl+Shift+A")
+        a_full.triggered.connect(self.toggle_game_analysis)
+        self.m_analysis.addAction(a_full)
+        self._menu_actions["menu.analysis.full_game"] = a_full
+
+        a_mistakes = QAction(self)
+        a_mistakes.setShortcut("Ctrl+M")
+        a_mistakes.triggered.connect(self.open_mistakes_trainer)
+        self.m_analysis.addAction(a_mistakes)
+        self._menu_actions["menu.analysis.mistakes"] = a_mistakes
+
+        a_stats = QAction(self)
+        a_stats.setShortcut("Ctrl+T")
+        a_stats.triggered.connect(self.open_stats_dashboard)
+        self.m_analysis.addAction(a_stats)
+        self._menu_actions["menu.analysis.stats"] = a_stats
+
+        self.m_analysis.addSeparator()
+        a_cfg = QAction(self)
+        a_cfg.setShortcut("Ctrl+,")
+        a_cfg.triggered.connect(self.open_settings)
+        self.m_analysis.addAction(a_cfg)
+        self._menu_actions["menu.analysis.settings"] = a_cfg
+
+        self.m_help = self.menuBar().addMenu("")
+        a_guide = QAction(self)
+        a_guide.setShortcut("F1")
+        a_guide.triggered.connect(self.show_guide)
+        self.m_help.addAction(a_guide)
+        self._menu_actions["menu.help.guide"] = a_guide
+
+        a_keys = QAction(self)
+        a_keys.triggered.connect(self.show_shortcuts_help)
+        self.m_help.addAction(a_keys)
+        self._menu_actions["menu.help.shortcuts"] = a_keys
 
     def _build_shortcuts(self) -> None:
-        for key, fn in ((Qt.Key_Left, lambda: self._goto(self.model.ply - 1)),
-                        (Qt.Key_Right, lambda: self._goto(self.model.ply + 1)),
-                        (Qt.Key_Home, lambda: self._goto(0)), (Qt.Key_End, lambda: self._goto(10**6)),
-                        (Qt.Key_Up, lambda: self._goto(0)), (Qt.Key_Down, lambda: self._goto(10**6)),
-                        (Qt.Key_Space, lambda: self.live_btn.toggle())):
+        for key, fn in (
+            (Qt.Key_Left, self._prev_move),
+            (Qt.Key_Right, self._next_move),
+            (Qt.Key_Home, lambda: self._goto(0)),
+            (Qt.Key_End, lambda: self._goto(10**6)),
+            (Qt.Key_Up, lambda: self._goto(0)),
+            (Qt.Key_Down, lambda: self._goto(10**6)),
+            (Qt.Key_Space, lambda: self.live_btn.toggle()),
+        ):
             QShortcut(QKeySequence(key), self, activated=fn)
 
-    def show_shortcuts_help(self) -> None:
-        QMessageBox.information(
-            self,
-            "Atalhos e dicas — Foxy Chess Analyzer",
-            "<b>Navegação</b><br>"
-            "← / → : lance anterior / próximo<br>"
-            "Home / End (ou ↑ / ↓) : início / fim da partida<br>"
-            "F : inverter tabuleiro<br>"
-            "Espaço : ligar/desligar análise ao vivo<br><br>"
-            "<b>Estudo no tabuleiro</b><br>"
-            "Clique-clique ou arrastar-e-soltar : explorar variante<br>"
-            "Botão direito + arrastar : desenhar seta (em L para cavalos)<br>"
-            "Botão direito na mesma casa : destacar casa (Ctrl azul, Shift verde, Alt vermelho)<br>"
-            "Clique esquerdo : limpa setas manuais<br><br>"
-            "<b>Ações rápidas</b><br>"
-            "Ctrl+O Abrir PGN · Ctrl+V Colar PGN · Ctrl+I Chess.com · Ctrl+H Histórico<br>"
-            "Ctrl+F Importar FEN · Ctrl+E Editar posição · Ctrl+S Exportar PGN anotado<br>"
-            "Ctrl+Shift+A Analisar partida inteira · Ctrl+, Configurações",
-        )
+    def show_guide(self) -> None:
+        dlg = GuideDialog(self)
+        dlg.exec()
 
-    # ---------- carregamento ----------
+    def open_piece_selector(self) -> None:
+        dlg = PieceSelectorDialog(self.settings.piece_set, self.settings.board_theme, self)
+        dlg.pieceSetSelected.connect(self.set_piece_set)
+        dlg.theme_selected.connect(self.set_board_theme)
+        dlg.exec()
+
+    def open_mistakes_trainer(self) -> None:
+        dlg = MistakesDialog(
+            self.storage,
+            piece_set=self.settings.piece_set,
+            board_theme=self.settings.board_theme,
+            sound_player=self.sound,
+            parent=self,
+        )
+        dlg.exec()
+
+    def open_stats_dashboard(self) -> None:
+        dlg = StatsDialog(self.storage, self)
+        dlg.exec()
+
+    def show_shortcuts_help(self) -> None:
+        QMessageBox.information(self, t("shortcuts.title"), t("shortcuts.body"))
+
+    # ---------- game loading ----------
+    def _update_game_header(self) -> None:
+        h = self.model.game.headers
+        w_name, b_name = h.get("White", "?"), h.get("Black", "?")
+        w_elo, b_elo = h.get("WhiteElo", ""), h.get("BlackElo", "")
+        w_txt = f"{w_name} ({w_elo})" if w_elo else w_name
+        b_txt = f"{b_name} ({b_elo})" if b_elo else b_name
+        self.title.setText(f"{w_txt}  {t('app.vs')}  {b_txt}")
+        opening = (
+            self.game_review.opening
+            if (self.game_review is not None and self.game_review.opening)
+            else default_opening_book().identify(self.model.boards)
+        )
+        op_txt = f"{opening.eco} {opening.name}" if opening else h.get("Opening", "")
+        bits = [h.get("Result", "*"), h.get("Date", "").replace("?", ""), h.get("Event", ""), op_txt]
+        self.subtitle.setText("  ·  ".join(x for x in bits if x))
+
     def load_game(
         self,
         game: chess.pgn.Game,
@@ -357,18 +696,11 @@ class MainWindow(QMainWindow):
         self.job_bar.setVisible(False)
         self.job_info.setVisible(False)
         self.model.set_game(game)
+        self._has_loaded_game = True
+        self._update_game_header()
+
         h = game.headers
         w_name, b_name = h.get("White", "?"), h.get("Black", "?")
-        w_elo, b_elo = h.get("WhiteElo", ""), h.get("BlackElo", "")
-        w_txt = f"{w_name} ({w_elo})" if w_elo else w_name
-        b_txt = f"{b_name} ({b_elo})" if b_elo else b_name
-        self.title.setText(f"{w_txt}  vs  {b_txt}")
-        opening = default_opening_book().identify(self.model.boards)
-        op_txt = f"{opening.eco} {opening.name}" if opening else h.get("Opening", "")
-        bits = [h.get("Result", "*"), h.get("Date", "").replace("?", ""), h.get("Event", ""), op_txt]
-        self.subtitle.setText("  ·  ".join(x for x in bits if x))
-
-        # Gira automaticamente para a cor do usuário configurado nas preferências
         user_low = (self.settings.chesscom_user or "").strip().lower()
         if user_low:
             if b_name.strip().lower() == user_low and w_name.strip().lower() != user_low:
@@ -378,7 +710,6 @@ class MainWindow(QMainWindow):
                 self.board.set_flipped(False)
                 self.evalbar.set_flipped(False)
 
-        # Recarrega análise já salva no banco sem rodar Stockfish novamente
         loaded = saved_analysis
         if loaded is None and self.model.moves:
             loaded = self.storage.find_saved_analysis(game)
@@ -387,10 +718,15 @@ class MainWindow(QMainWindow):
             self._pos_analyses.update(loaded.positions)
             self._build_review()
             self.job_info.setText(
-                f"Carregada do banco ({len(loaded.positions)} posições · prof. {loaded.target_depth} · {loaded.engine_name or 'Stockfish'})"
+                t(
+                    "engine.loaded_db_fmt",
+                    count=len(loaded.positions),
+                    depth=loaded.target_depth,
+                    engine=loaded.engine_name or "Stockfish",
+                )
             )
             self.job_info.setVisible(True)
-            self.statusBar().showMessage("Revisão carregada do banco local (sem reexecutar Stockfish)")
+            self.statusBar().showMessage(t("engine.loaded_db_status"))
         else:
             self.evalbar.reset()
             self._fill_moves()
@@ -407,12 +743,37 @@ class MainWindow(QMainWindow):
             self.settings.save(self.storage)
         games = pgn_io.read_games(cc.pgn, limit=1)
         if not games:
-            QMessageBox.warning(self, "Chess.com", "Não foi possível ler o PGN desta partida.")
+            QMessageBox.warning(self, t("toolbar.chesscom"), t("chesscom.parse_pgn_err"))
             return
         want_flip = cc.user_color == "black"
         self.board.set_flipped(want_flip)
         self.evalbar.set_flipped(want_flip)
         self.load_game(games[0], source="chesscom", source_id=cc.url, time_class=cc.time_class)
+
+    def import_lichess(self) -> None:
+        dlg = LichessDialog(self.settings.lichess_user, self.storage, self)
+        if not dlg.exec() or not dlg.selected_pgn:
+            return
+        user = dlg.user_edit.text().strip()
+        if user and user != self.settings.lichess_user:
+            self.settings.lichess_user = user
+            self.settings.save(self.storage)
+        games = pgn_io.read_games(dlg.selected_pgn, limit=1)
+        if not games:
+            QMessageBox.warning(self, t("toolbar.lichess"), t("chesscom.parse_pgn_err"))
+            return
+        if dlg.selected_game is not None:
+            want_flip = dlg.selected_game.user_color == "black"
+            self.board.set_flipped(want_flip)
+            self.evalbar.set_flipped(want_flip)
+            self.load_game(
+                games[0],
+                source="lichess",
+                source_id=dlg.selected_game.url,
+                time_class=dlg.selected_game.time_class,
+            )
+        else:
+            self.load_game(games[0], source="lichess")
 
     def open_history(self) -> None:
         dlg = HistoryDialog(self.storage, self)
@@ -420,33 +781,40 @@ class MainWindow(QMainWindow):
             return
         loaded = self.storage.load_game_with_analysis(dlg.selected_game_id)
         if loaded is None:
-            QMessageBox.warning(self, "Histórico", "Não foi possível carregar esta partida.")
+            QMessageBox.warning(self, t("toolbar.history"), t("history.load_err"))
             return
         game, analysis = loaded
         self.load_game(game, saved_analysis=analysis, source="history")
 
     def edit_position(self) -> None:
-        dlg = PositionEditorDialog(self.model.board, self)
+        dlg = PositionEditorDialog(self.model.board, self, piece_set=self.settings.piece_set)
         if not dlg.exec() or not dlg.result_fen:
             return
         try:
             self.load_game(pgn_io.game_from_fen(dlg.result_fen), source="custom")
         except ValueError as e:
-            QMessageBox.warning(self, "Posição inválida", str(e))
+            QMessageBox.warning(self, t("editor.invalid_title"), str(e))
 
     def export_pgn(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, "Exportar PGN anotado", "partida_revisada.pgn", "PGN (*.pgn)")
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            t("pgn.export_title"),
+            t("pgn.export_default_name"),
+            t("pgn.export_filter"),
+        )
         if not path:
             return
         text = pgn_io.export_annotated_pgn(self.model.game, self._pos_analyses, self.game_review)
         try:
             Path(path).write_text(text, encoding="utf-8")
-            self.statusBar().showMessage(f"PGN anotado exportado em {path}")
+            self.statusBar().showMessage(t("pgn.export_ok_fmt", path=path))
         except OSError as e:
-            QMessageBox.warning(self, "Erro ao exportar", str(e))
+            QMessageBox.warning(self, t("pgn.export_err_title"), str(e))
 
     def open_pgn(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Abrir PGN", "", "PGN (*.pgn);;Todos (*)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, t("pgn.open_title"), "", t("pgn.open_filter")
+        )
         if path:
             self._load_games(pgn_io.read_pgn_file(path))
 
@@ -465,11 +833,11 @@ class MainWindow(QMainWindow):
     def load_pasted_pgn(self, auto_analyze: bool = False) -> None:
         text = self.pgn_input.toPlainText().strip()
         if not text:
-            QMessageBox.information(self, "Colar PGN", "Cole o texto PGN no campo acima primeiro.")
+            QMessageBox.information(self, t("toolbar.paste_pgn"), t("pgn.empty_msg"))
             return
         games = pgn_io.read_games(text)
         if not games:
-            QMessageBox.information(self, "Colar PGN", "Nenhuma partida válida encontrada no PGN colado.")
+            QMessageBox.information(self, t("toolbar.paste_pgn"), t("pgn.no_valid_pasted"))
             return
         self._load_games(games)
         self.tabs.setCurrentIndex(0)
@@ -477,37 +845,47 @@ class MainWindow(QMainWindow):
             self.toggle_game_analysis()
 
     def import_fen(self) -> None:
-        fen, ok = QInputDialog.getText(self, "Importar FEN", "Posição (FEN):")
+        fen, ok = QInputDialog.getText(self, t("pgn.import_fen_title"), t("pgn.import_fen_prompt"))
         if ok and fen.strip():
             try:
                 self.load_game(pgn_io.game_from_fen(fen))
             except ValueError as e:
-                QMessageBox.warning(self, "FEN inválido", str(e))
+                QMessageBox.warning(self, t("pgn.invalid_fen_title"), str(e))
 
     def new_game(self) -> None:
         self.load_game(chess.pgn.Game())
+        self._has_loaded_game = False
+        self.title.setText(t("app.new_game"))
+        self.subtitle.setText(t("app.subtitle_empty"))
 
     def load_sample_game(self) -> None:
         games = pgn_io.read_games(SAMPLE_OPERA_GAME, limit=1)
         if games:
             self.tabs.setCurrentIndex(0)
             self.load_game(games[0], source="sample")
-            self.statusBar().showMessage("Partida de exemplo carregada (Opera Game, 1858) — clique em 'Analisar partida'!")
+            self.statusBar().showMessage(t("pgn.sample_loaded"))
 
     def _load_games(self, games) -> None:
         if not games:
-            QMessageBox.information(self, "PGN", "Nenhuma partida válida encontrada.")
+            QMessageBox.information(self, "PGN", t("pgn.no_valid_file"))
             return
         idx = 0
         if len(games) > 1:
             titles = [f"{i + 1}. {pgn_io.game_title(g)}" for i, g in enumerate(games)]
-            choice, ok = QInputDialog.getItem(self, "Escolher partida", f"{len(games)} partidas:", titles, 0, False)
+            choice, ok = QInputDialog.getItem(
+                self,
+                t("pgn.choose_title"),
+                t("pgn.choose_prompt_fmt", count=len(games)),
+                titles,
+                0,
+                False,
+            )
             if not ok:
                 return
             idx = titles.index(choice)
         self.load_game(games[idx])
 
-    # ---------- navegação ----------
+    # ---------- navigation ----------
     def _fill_moves(self) -> None:
         n = len(self.model.sans)
         first_white = self.model.start_board.turn == chess.WHITE
@@ -516,7 +894,9 @@ class MainWindow(QMainWindow):
         self.table.setRowCount(rows)
         self._cell_ply: dict[tuple[int, int], int] = {}
         for r in range(rows):
-            self.table.setItem(r, 0, QTableWidgetItem(str(self.model.start_board.fullmove_number + r)))
+            num_item = QTableWidgetItem(str(self.model.start_board.fullmove_number + r))
+            num_item.setTextAlignment(Qt.AlignCenter)
+            self.table.setItem(r, 0, num_item)
         for i, san in enumerate(self.model.sans):
             pos = i + offset
             r, c = pos // 2, 1 + pos % 2
@@ -524,9 +904,8 @@ class MainWindow(QMainWindow):
             if self.game_review is not None:
                 mr = self.game_review.move_at(i + 1)
                 if mr is not None:
-                    from ..review.criteria import CLASS_META
                     item.setIcon(badge_icon(mr.move_class, 16))
-                    lbl = CLASS_META[mr.move_class][0]
+                    lbl = class_label(mr.move_class)
                     item.setToolTip(f"{san} — {lbl}\n{mr.explanation}")
             self.table.setItem(r, c, item)
             self._cell_ply[(r, c)] = i + 1
@@ -553,12 +932,61 @@ class MainWindow(QMainWindow):
         if (r, c) in self._cell_ply:
             self._goto(self._cell_ply[(r, c)])
 
+    def _prev_move(self) -> None:
+        if self._retry_ply is not None:
+            self._retry_ply = None
+        if self.model.prev_move():
+            self.sound.play("move")
+            self._refresh_position()
+
+    def _next_move(self) -> None:
+        if self._retry_ply is not None:
+            self._retry_ply = None
+        b_before = self.model.board.copy()
+        if self.model.next_move():
+            lm = self.model.last_move
+            if lm is not None:
+                self.sound.play_move(b_before, lm, self.model.board)
+            else:
+                self.sound.play("move")
+            self._refresh_position()
+
+    def _update_variation_banner(self) -> None:
+        if not self.model.in_variation:
+            self.variation_banner.setVisible(False)
+            return
+        anchor_board = self.model.boards[self.model.variation_anchor_ply]
+        move_num = anchor_board.fullmove_number
+        base = t("variation.banner_fmt", move=move_num)
+        var_sans = self.model.variation_san()
+        if var_sans:
+            trail = " ".join(var_sans[-4:])
+            self.variation_lbl.setText(f"{base}  ({trail})")
+        else:
+            self.variation_lbl.setText(base)
+        self.variation_banner.setVisible(True)
+
+    def _exit_variation(self) -> None:
+        if not self.model.in_variation:
+            return
+        self.model.exit_variation()
+        self._refresh_position()
+
     def _on_user_move(self, move: chess.Move) -> None:
         if self._retry_ply is not None:
-            self.sound.play_move(self.model.boards[self._retry_ply - 1], move)
+            b_before = self.model.boards[self._retry_ply - 1]
+            b_after = b_before.copy()
+            b_after.push(move)
+            self.sound.play_move(b_before, move, b_after)
             self._handle_retry_move(move)
             return
         b_before = self.model.board.copy()
+        # Non-destructive variation exploration when a mainline game is loaded
+        if self.model.moves:
+            if self.model.enter_variation_move(move):
+                self.sound.play_move(b_before, move, self.model.board)
+                self._refresh_position()
+            return
         prev_moves = list(self.model.moves)
         self.model.push_user(move)
         self.sound.play_move(b_before, move, self.model.board)
@@ -575,32 +1003,37 @@ class MainWindow(QMainWindow):
         self.board.set_flipped(not self.board.flipped)
         self.evalbar.set_flipped(self.board.flipped)
 
-    def _refresh_position(self) -> None:
+    def _refresh_position(self, animate: bool = True) -> None:
+        self._update_variation_banner()
+        in_var = self.model.in_variation
         b = self.model.board
-        self.board.set_position(b, self.model.last_move)
+        self.board.set_position(b, self.model.last_move, animate=animate)
         self.board.set_arrows([])
         self.board.set_badge(None, None)
         self.table.clearSelection()
-        if self.model.ply in getattr(self, "_ply_cell", {}):
+        if not in_var and self.model.ply in getattr(self, "_ply_cell", {}):
             r, c = self._ply_cell[self.model.ply]
-            self.table.setCurrentCell(r, c); self.table.scrollToItem(self.table.item(r, c))
-        if self.game_review is not None:
+            self.table.setCurrentCell(r, c)
+            self.table.scrollToItem(self.table.item(r, c))
+        if not in_var and self.game_review is not None:
             self.review_panel.show_ply(self.model.ply)
             mr = self.game_review.move_at(self.model.ply)
             if mr is not None and self.model.last_move is not None:
                 self.board.set_badge(self.model.last_move.to_square, mr.move_class)
         if not self.engine:
-            self.engine_lines.setText(NO_ENGINE_MSG)
+            self.engine_lines.setText(t("engine.no_engine"))
         if b.is_game_over():
             res = b.result()
             if res == "1/2-1/2":
                 self.evalbar.set_score(0, None)
             else:
                 self.evalbar.set_score(None, 1 if res == "1-0" else -1)
-            self.engine_status.setText("Fim de jogo: " + ("xeque-mate" if b.is_checkmate() else "empate"))
+            self.engine_status.setText(
+                t("engine.game_over_mate") if b.is_checkmate() else t("engine.game_over_draw")
+            )
             self.service.cancel()
             return
-        saved = self._pos_analyses.get(self.model.ply)
+        saved = None if in_var else self._pos_analyses.get(self.model.ply)
         if saved is not None and saved.lines:
             self._display_analysis(saved)
             d, _, _ = self.settings.effective()
@@ -610,7 +1043,7 @@ class MainWindow(QMainWindow):
                 self.service.cancel()
                 return
         if self.service.is_job_running():
-            self.engine_status.setText("Analisando partida…")
+            self.engine_status.setText(t("engine.analyzing_game"))
             return
         if self.engine and self.settings.live_analysis:
             self._request()
@@ -618,17 +1051,22 @@ class MainWindow(QMainWindow):
             self.service.cancel()
             if saved is None or not saved.lines:
                 self.evalbar.reset()
-                self.engine_lines.setText("" if self.engine else NO_ENGINE_MSG)
-            self.engine_status.setText("Análise ao vivo desligada" if self.engine else "Motor indisponível")
+                self.engine_lines.setText("" if self.engine else t("engine.no_engine"))
+            self.engine_status.setText(
+                t("engine.live_off") if self.engine else t("engine.unavailable")
+            )
 
-    # ---------- análise ----------
+    # ---------- analysis ----------
     def _sync_preset_combo(self) -> None:
         self.preset.blockSignals(True)
         self.preset.clear()
-        for k, (label, d, t, h) in PRESETS.items():
-            self.preset.addItem(f"{label} (prof. {d})", k)
+        for k, (_lbl, d, _th, _h) in PRESETS.items():
+            self.preset.addItem(t("preset.option_fmt", label=preset_label(k), depth=d), k)
         if self.settings.custom:
-            self.preset.addItem(f"Personalizado (prof. {self.settings.depth})", "__custom__")
+            self.preset.addItem(
+                t("preset.option_fmt", label=t("preset.custom"), depth=self.settings.depth),
+                "__custom__",
+            )
             self.preset.setCurrentIndex(self.preset.count() - 1)
         else:
             idx = self.preset.findData(self.settings.preset)
@@ -636,12 +1074,14 @@ class MainWindow(QMainWindow):
         self.preset.blockSignals(False)
 
     def _request(self) -> None:
-        d, t, h = self.settings.effective()
-        self.engine.set_options(t, h)
+        d, th, h = self.settings.effective()
+        self.engine.set_options(th, h)
         tl = self.settings.time_limit_s or None
         self._token = self.service.request(self.model.board, d, self.settings.multipv, tl)
         if self._token:
-            self.engine_status.setText(f"Analisando… (alvo: prof. {d}, {t} threads, {h} MB)")
+            self.engine_status.setText(
+                t("engine.analyzing_pos_fmt", depth=d, threads=th, hash_mb=h)
+            )
 
     def _display_analysis(self, a: PositionAnalysis) -> None:
         if not a.lines:
@@ -655,32 +1095,45 @@ class MainWindow(QMainWindow):
                 san = board.variation_san(list(ln.pv[:8]))
             except ValueError:
                 san = " ".join(m.uci() for m in ln.pv[:8])
-            col = "#9ad17a" if (ln.mate or 0) > 0 or (ln.cp or 0) > 30 else ("#e77" if (ln.mate or 0) < 0 or (ln.cp or 0) < -30 else "#ccc")
-            rows.append(f"<b style='color:{col}'>{evalutil.format_score(ln.cp, ln.mate)}</b> &nbsp;{san}")
+            col = (
+                "#86efac"
+                if (ln.mate or 0) > 0 or (ln.cp or 0) > 30
+                else ("#fca5a5" if (ln.mate or 0) < 0 or (ln.cp or 0) < -30 else "#cbd5e1")
+            )
+            rows.append(
+                f"<b style='color:{col}'>{evalutil.format_score(ln.cp, ln.mate)}</b> &nbsp;{san}"
+            )
         self.engine_lines.setText("<br>".join(rows))
         best = top.best
         arrows = [(best.from_square, best.to_square, "#6aa84f")] if best else []
-        if self.game_review is not None:
+        if not self.model.in_variation and self.game_review is not None:
             mr = self.game_review.move_at(self.model.ply)
             if mr is not None and mr.move_class in BAD_CLASSES and mr.best_move is not None:
-                # Mostra seta do melhor lance na posição anterior comparado ao lance jogado
                 arrows = [(mr.best_move.from_square, mr.best_move.to_square, "#6aa84f")]
                 if self.model.last_move is not None:
                     arrows.append((self.model.last_move.from_square, self.model.last_move.to_square, "#e6912c"))
         self.board.set_arrows(arrows)
-        tag = " (cache)" if a.from_cache else ("" if a.finished else "…")
-        self.engine_status.setText(f"{a.engine_name or 'Stockfish'} · prof. {a.depth}/{a.target_depth}{tag}")
+        tag = t("engine.cache_tag") if a.from_cache else ("" if a.finished else "…")
+        self.engine_status.setText(
+            t(
+                "engine.status_fmt",
+                engine=a.engine_name or "Stockfish",
+                depth=a.depth,
+                target=a.target_depth,
+                tag=tag,
+            )
+        )
 
     def _on_analysis(self, token: int, a: PositionAnalysis) -> None:
         if token != self._token or not a.lines:
             return
-        if a.finished:
+        if a.finished and not self.model.in_variation:
             self._pos_analyses[self.model.ply] = a
         self._display_analysis(a)
 
     def _on_failed(self, token: int, msg: str) -> None:
-        self.engine_status.setText("Erro do motor")
-        self.engine_lines.setText(f"<span style='color:#e77'>{msg}</span>")
+        self.engine_status.setText(t("engine.error"))
+        self.engine_lines.setText(f"<span style='color:#fca5a5'>{msg}</span>")
 
     def _on_preset(self) -> None:
         data = self.preset.currentData()
@@ -689,64 +1142,81 @@ class MainWindow(QMainWindow):
         self.settings.preset, self.settings.custom = data, False
         self.settings.save(self.storage)
         self._sync_preset_combo()
-        if self.engine and self.settings.live_analysis and not self.service.is_job_running() and not self.model.board.is_game_over():
+        if (
+            self.engine
+            and self.settings.live_analysis
+            and not self.service.is_job_running()
+            and not self.model.board.is_game_over()
+        ):
             self._request()
 
     def _on_live_toggle(self, on: bool) -> None:
         self.settings.live_analysis = on
         self.settings.save(self.storage)
-        self._refresh_position()
+        self._refresh_position(animate=False)
 
     def open_settings(self) -> None:
+        prev_lang = self.settings.language
         dlg = SettingsDialog(self.settings, self)
         if not dlg.exec():
             return
         dlg.apply_to(self.settings)
         self.settings.save(self.storage)
-        self._apply_settings()
+        self._apply_settings(lang_changed=(self.settings.language != prev_lang))
 
-    def _apply_settings(self) -> None:
-        d, t, h = self.settings.effective()
+    def _apply_settings(self, lang_changed: bool = False) -> None:
+        d, th, h = self.settings.effective()
         new_path = find_stockfish(self.settings.stockfish_path)
         if new_path != self._engine_path:
             self._cancel_active_job()
             self._engine_path = new_path
-            self.engine = StockfishEngine(new_path, t, h) if new_path else None
+            self.engine = StockfishEngine(new_path, th, h) if new_path else None
             self.service.set_engine(self.engine)
             self.analyze_btn.setEnabled(self.engine is not None)
         elif self.engine is not None:
-            self.engine.set_options(t, h)
-        self.sound.enabled = self.settings.sound_enabled
-        self._sync_preset_combo()
-        self._refresh_position()
+            self.engine.set_options(th, h)
 
-    # ---------- análise da partida inteira ----------
+        self.sound.set_enabled(self.settings.sound_enabled)
+        self.sound.set_volume(self.settings.sound_volume)
+        self._update_sound_button()
+        self.board.set_piece_set(self.settings.piece_set)
+        self.board.set_board_theme(self.settings.board_theme)
+
+        if lang_changed:
+            self.set_app_language(self.settings.language)
+        else:
+            self._sync_preset_combo()
+            self._refresh_position(animate=False)
+
+    # ---------- full game analysis ----------
     def toggle_game_analysis(self) -> None:
         if self.service.is_job_running():
             self._cancel_active_job()
             return
         if not self.engine:
-            QMessageBox.warning(self, "Motor indisponível", NO_ENGINE_MSG)
+            QMessageBox.warning(self, t("engine.unavailable"), t("engine.no_engine"))
             return
-        d, t, h = self.settings.effective()
-        self.engine.set_options(t, h)
+        d, th, h = self.settings.effective()
+        self.engine.set_options(th, h)
         tl = self.settings.time_limit_s or None
         self.game_analysis = None
         total = len(self.model.boards)
         self.job_bar.setRange(0, total)
         self.job_bar.setValue(0)
         self.job_bar.setVisible(True)
-        self.job_info.setText(f"0/{total} · decorrido 00:00 · restante --:--")
+        self.job_info.setText(
+            t("engine.job_progress_fmt", done=0, total=total, elapsed="00:00", eta="--:--")
+        )
         self.job_info.setVisible(True)
-        self.analyze_btn.setText("Cancelar análise")
-        self.statusBar().showMessage(f"Analisando partida ({total} posições, prof. {d})…")
+        self.analyze_btn.setText(t("engine.cancel_analysis"))
+        self.statusBar().showMessage(t("engine.job_started_fmt", total=total, depth=d))
         self._job_id = self.service.start_job(self.model.boards, d, self.settings.multipv, tl)
 
     def _cancel_active_job(self) -> None:
         if self.service.is_job_running():
             self.service.cancel_job()
-            self.analyze_btn.setText("Analisar partida")
-            self.statusBar().showMessage("Cancelando análise…")
+            self.analyze_btn.setText(t("engine.analyze_game"))
+            self.statusBar().showMessage(t("engine.job_cancelling"))
 
     def _on_job_position(self, job_id: int, ply: int, a: PositionAnalysis) -> None:
         if job_id != self._job_id:
@@ -762,20 +1232,27 @@ class MainWindow(QMainWindow):
         self.job_bar.setValue(p.done)
         elapsed = format_duration(p.elapsed_s)
         eta = format_duration(p.eta_s)
-        self.job_info.setText(f"{p.done}/{p.total} · decorrido {elapsed} · restante {eta}")
+        self.job_info.setText(
+            t("engine.job_progress_fmt", done=p.done, total=p.total, elapsed=elapsed, eta=eta)
+        )
 
     def _on_job_finished(self, job_id: int, res: GameAnalysis) -> None:
         if job_id != self._job_id:
             return
         self.game_analysis = res
         self._pos_analyses.update(res.positions)
-        self.analyze_btn.setText("Analisar partida")
+        self.analyze_btn.setText(t("engine.analyze_game"))
         self.job_bar.setValue(self.job_bar.maximum())
         self.job_bar.setVisible(False)
         self.job_info.setText(
-            f"Concluída: {len(res.positions)} posições em {format_duration(res.elapsed_s)} (prof. {res.target_depth})"
+            t(
+                "engine.job_done_fmt",
+                count=len(res.positions),
+                elapsed=format_duration(res.elapsed_s),
+                depth=res.target_depth,
+            )
         )
-        self.statusBar().showMessage("Análise da partida concluída — Game Review pronto")
+        self.statusBar().showMessage(t("engine.job_done_status"))
         self._build_review()
         try:
             self.storage.save_game_analysis(
@@ -788,15 +1265,17 @@ class MainWindow(QMainWindow):
             )
         except Exception:
             pass
-        self._refresh_position()
+        self._refresh_position(animate=False)
 
     def _build_review(self) -> None:
         if not self.model.moves or not self._pos_analyses:
             return
         h = self.model.game.headers
+
         def _elo(k: str) -> Optional[int]:
             v = h.get(k, "")
             return int(v) if v.isdigit() else None
+
         self.game_review = review_game(
             self.model.boards,
             self.model.moves,
@@ -807,13 +1286,10 @@ class MainWindow(QMainWindow):
         )
         self.review_panel.set_review(self.game_review)
         if self.game_review.opening:
-            h = self.model.game.headers
-            op_txt = f"{self.game_review.opening.eco} {self.game_review.opening.name}"
-            bits = [h.get("Result", "*"), h.get("Date", "").replace("?", ""), h.get("Event", ""), op_txt]
-            self.subtitle.setText("  ·  ".join(x for x in bits if x))
+            self._update_game_header()
         self._fill_moves()
 
-    # ---------- tentar novamente ----------
+    # ---------- retry mode ----------
     def _start_retry(self, ply: int) -> None:
         if not self.game_review:
             return
@@ -845,13 +1321,12 @@ class MainWindow(QMainWindow):
         an_before = self._pos_analyses.get(ply - 1)
 
         if mr.best_move and move == mr.best_move:
-            fb = f"Excelente! {tried_san} é o melhor lance recomendado pelo Stockfish."
+            fb = t("review.retry_best_fmt", tried=tried_san)
             self.board.set_arrows([(move.from_square, move.to_square, "#6aa84f")])
         elif move.uci() == mr.uci:
-            fb = f"{tried_san} foi o mesmo lance jogado na partida. Tente outra ideia!"
+            fb = t("review.retry_same_fmt", tried=tried_san)
             self.board.set_arrows([(move.from_square, move.to_square, "#e6912c")])
         else:
-            # Verifica se o lance está entre as melhores linhas do MultiPV
             matched_line = None
             if an_before:
                 for ln in an_before.lines:
@@ -864,13 +1339,18 @@ class MainWindow(QMainWindow):
                 if mr.mover == chess.BLACK:
                     wp_top, wp_try = 1.0 - wp_top, 1.0 - wp_try
                 if (wp_top - wp_try) <= self._review_criteria.good_max_wp_loss:
-                    fb = f"Boa alternativa! {tried_san} mantém a posição bem melhor que {mr.san} (melhor: {mr.best_san})."
+                    fb = t(
+                        "review.retry_good_fmt",
+                        tried=tried_san,
+                        played=mr.san,
+                        best=mr.best_san,
+                    )
                     self.board.set_arrows([(move.from_square, move.to_square, "#96bc4b")])
                 else:
-                    fb = f"{tried_san} ainda cede vantagem. Tente encontrar uma ideia mais forte (melhor: {mr.best_san})."
+                    fb = t("review.retry_weak_fmt", tried=tried_san, best=mr.best_san)
                     self.board.set_arrows([(move.from_square, move.to_square, "#f7c631")])
             else:
-                fb = f"{tried_san} não está entre as principais recomendações. Tente novamente ou confira: {mr.best_san}."
+                fb = t("review.retry_miss_fmt", tried=tried_san, best=mr.best_san)
                 self.board.set_arrows([])
         self.review_panel.show_retry_prompt(mr, feedback=fb)
 
@@ -879,22 +1359,24 @@ class MainWindow(QMainWindow):
             return
         self.game_analysis = res
         self._pos_analyses.update(res.positions)
-        self.analyze_btn.setText("Analisar partida")
+        self.analyze_btn.setText(t("engine.analyze_game"))
         self.job_info.setText(
-            f"Cancelada ({len(res.positions)}/{len(self.model.boards)} posições salvas)"
+            t("engine.job_cancelled_fmt", done=len(res.positions), total=len(self.model.boards))
         )
-        self.statusBar().showMessage("Análise cancelada")
-        self._refresh_position()
+        self.statusBar().showMessage(t("engine.job_cancelled_status"))
+        self._refresh_position(animate=False)
 
     def _on_job_failed(self, job_id: int, msg: str) -> None:
         if job_id != self._job_id:
             return
-        self.analyze_btn.setText("Analisar partida")
-        self.job_info.setText("Falha na análise da partida")
+        self.analyze_btn.setText(t("engine.analyze_game"))
+        self.job_info.setText(t("engine.job_failed"))
         self._on_failed(0, msg)
-        self.statusBar().showMessage("Erro na análise da partida")
+        self.statusBar().showMessage(t("engine.job_failed_status"))
 
     def closeEvent(self, e) -> None:
+        self.board._anim.stop()
+        self.evalbar._anim.stop()
         self.settings.save(self.storage)
         self.service.shutdown()
         super().closeEvent(e)

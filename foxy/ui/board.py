@@ -1,17 +1,47 @@
-"""Tabuleiro 2D: peças SVG (cburnett), animações discretas, arrastar-e-soltar, setas (incluindo L para cavalos) e estudo com clique direito."""
+"""2D Chessboard widget: multi-set cached SVG pieces, animations, drag-and-drop, arrows, always LTR."""
 from __future__ import annotations
+
 import math
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
+
 import chess
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QMenu, QSizePolicy, QWidget
-from ..paths import pieces_dir
-from .theme import DARK_SQ, LIGHT_SQ
 
-Arrow = Tuple[int, int, str]  # (casa origem, casa destino, cor)
-_PROMO_NAMES = [(chess.QUEEN, "Dama"), (chess.ROOK, "Torre"), (chess.BISHOP, "Bispo"), (chess.KNIGHT, "Cavalo")]
+from ..board_themes import DEFAULT_BOARD_THEME, get_board_theme
+from ..i18n import t
+from ..pieces import DEFAULT_PIECE_SET, is_valid_piece_set, piece_set_dir
+from .theme import ACCENT, BORDER
+
+Arrow = Tuple[int, int, str]  # (from_sq, to_sq, color)
+_PROMO_KEYS = (
+    (chess.QUEEN, "piece.queen_cap"),
+    (chess.ROOK, "piece.rook_cap"),
+    (chess.BISHOP, "piece.bishop_cap"),
+    (chess.KNIGHT, "piece.knight_cap"),
+)
+
+# Shared SVG renderer cache keyed by (piece_set, symbol) e.g. ("cburnett", "wN")
+_SVG_RENDERER_CACHE: Dict[Tuple[str, str], QSvgRenderer] = {}
+
+
+def get_piece_renderer(piece_set: str, symbol: str) -> Optional[QSvgRenderer]:
+    """Return a cached QSvgRenderer for (piece_set, symbol), loading on first use."""
+    norm_set = piece_set if is_valid_piece_set(piece_set) else DEFAULT_PIECE_SET
+    key = (norm_set, symbol)
+    ren = _SVG_RENDERER_CACHE.get(key)
+    if ren is not None:
+        return ren
+    svg_path = piece_set_dir(norm_set) / f"{symbol}.svg"
+    if not svg_path.is_file():
+        return None
+    ren = QSvgRenderer(str(svg_path))
+    if ren.isValid():
+        _SVG_RENDERER_CACHE[key] = ren
+        return ren
+    return None
 
 
 def is_knight_delta(frm: int, to: int) -> bool:
@@ -23,33 +53,39 @@ def is_knight_delta(frm: int, to: int) -> bool:
 class BoardWidget(QWidget):
     moveMade = Signal(object)  # chess.Move
 
-    def __init__(self, parent=None):
+    def __init__(
+        self,
+        parent=None,
+        piece_set: str = DEFAULT_PIECE_SET,
+        board_theme: str = DEFAULT_BOARD_THEME,
+    ):
         super().__init__(parent)
+        self.setLayoutDirection(Qt.LeftToRight)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setMinimumSize(300, 300)
-        self.setAccessibleName("Tabuleiro de xadrez")
-        self.setToolTip("Clique ou arraste peças para explorar variantes; clique direito e arraste para desenhar setas.")
+        self._theme = get_board_theme(board_theme)
+        self.board_theme: str = self._theme.id
         self.board = chess.Board()
         self.last_move: Optional[chess.Move] = None
         self.flipped = False
         self.interactive = True
-        self.arrows: List[Arrow] = []             # setas do motor / Game Review
-        self.user_arrows: List[Arrow] = []        # setas manuais de estudo (botão direito)
-        self.user_highlights: dict[int, str] = {} # casas marcadas com botão direito
+        self.arrows: List[Arrow] = []             # engine / Game Review arrows
+        self.user_arrows: List[Arrow] = []        # manual study arrows (right-click drag)
+        self.user_highlights: dict[int, str] = {} # right-click highlighted squares
         self._badge: Optional[Tuple[int, object]] = None  # (sq, MoveClass)
         self._selected: Optional[int] = None
 
-        # Arrastar-e-soltar (botão esquerdo)
+        # Drag-and-drop (left button)
         self._drag_sq: Optional[int] = None
         self._drag_start: Optional[QPointF] = None
         self._drag_pos: Optional[QPointF] = None
         self._dragging_piece = False
 
-        # Desenho de seta manual (botão direito)
+        # Manual arrow draw (right button)
         self._rdrag_from: Optional[int] = None
         self._rdrag_to: Optional[int] = None
 
-        # Animação discreta de peça
+        # Smooth piece move animation
         self._skip_next_anim = False
         self._anim_piece_key: Optional[str] = None
         self._anim_from: Optional[int] = None
@@ -61,14 +97,36 @@ class BoardWidget(QWidget):
         self._anim.valueChanged.connect(self._on_anim_step)
         self._anim.finished.connect(self._on_anim_done)
 
-        self._renderers = {}
-        self._pix_cache: dict = {}
-        d = pieces_dir()
+        self.piece_set: str = piece_set if is_valid_piece_set(piece_set) else DEFAULT_PIECE_SET
+        self._renderers: Dict[Tuple[str, str], QSvgRenderer] = _SVG_RENDERER_CACHE
+        self._pix_cache: Dict[Tuple[str, str, int, float], QPixmap] = {}
+        self._preload_set(self.piece_set)
+        self.retranslate_ui()
+
+    def _preload_set(self, set_id: str) -> None:
         for color in "wb":
             for pc in "PNBRQK":
-                f = d / f"{color}{pc}.svg"
-                if f.exists():
-                    self._renderers[f"{color}{pc}"] = QSvgRenderer(str(f))
+                get_piece_renderer(set_id, f"{color}{pc}")
+
+    def retranslate_ui(self) -> None:
+        self.setAccessibleName(t("board.accessible_name"))
+        self.setToolTip(t("board.tooltip"))
+
+    def set_piece_set(self, set_id: str) -> None:
+        norm = set_id if is_valid_piece_set(set_id) else DEFAULT_PIECE_SET
+        if norm == self.piece_set:
+            return
+        self.piece_set = norm
+        self._preload_set(norm)
+        self.update()
+
+    def set_board_theme(self, theme_id: str) -> None:
+        theme = get_board_theme(theme_id)
+        if theme.id == self.board_theme:
+            return
+        self._theme = theme
+        self.board_theme = theme.id
+        self.update()
 
     # ---- API ----
     def set_position(
@@ -85,7 +143,7 @@ class BoardWidget(QWidget):
         self._anim_piece_key = None
         self._anim_t = 1.0
 
-        # Anima discretamente quando houve 1 lance e a peça chegou em last_move.to_square
+        # Smoothly animate when a single move moved a piece to last_move.to_square
         if animate and last_move is not None and prev.epd() != board.epd():
             pc = board.piece_at(last_move.to_square)
             prev_pc = prev.piece_at(last_move.from_square)
@@ -116,20 +174,26 @@ class BoardWidget(QWidget):
         self.update()
 
     def set_flipped(self, f: bool) -> None:
-        self.flipped = f
-        self.update()
+        if f != self.flipped:
+            self.flipped = f
+            self.update()
 
     def set_arrows(self, arrows: List[Arrow]) -> None:
-        self.arrows = list(arrows)
-        self.update()
+        new_arrows = list(arrows)
+        if new_arrows != self.arrows:
+            self.arrows = new_arrows
+            self.update()
 
     def set_badge(self, sq: Optional[int], move_class=None) -> None:
-        self._badge = (sq, move_class) if (sq is not None and move_class is not None) else None
-        self.update()
+        new_badge = (sq, move_class) if (sq is not None and move_class is not None) else None
+        if new_badge != self._badge:
+            self._badge = new_badge
+            self.update()
 
-    # ---- geometria ----
+    # ---- geometry ----
     def _geom(self):
-        side = min(self.width(), self.height())
+        side = min(self.width(), self.height()) - 2
+        side = max(8, side)
         sq = side / 8
         return (self.width() - side) / 2, (self.height() - side) / 2, sq
 
@@ -151,55 +215,84 @@ class BoardWidget(QWidget):
         r = row if self.flipped else 7 - row
         return chess.square(f, r)
 
-    def _piece_pix(self, key: str, size: int) -> Optional[QPixmap]:
-        k = (key, size, self.devicePixelRatioF())
+    def _piece_pix(self, symbol: str, size: int) -> Optional[QPixmap]:
+        dpr = self.devicePixelRatioF()
+        k = (self.piece_set, symbol, size, dpr)
         pm = self._pix_cache.get(k)
-        if pm is None and key in self._renderers:
-            dpr = self.devicePixelRatioF()
-            pm = QPixmap(int(size * dpr), int(size * dpr))
-            pm.setDevicePixelRatio(dpr)
-            pm.fill(Qt.transparent)
-            p = QPainter(pm)
-            self._renderers[key].render(p, QRectF(0, 0, size, size))
-            p.end()
-            if len(self._pix_cache) > 80:
-                self._pix_cache.clear()
-            self._pix_cache[k] = pm
+        if pm is not None:
+            return pm
+        ren = get_piece_renderer(self.piece_set, symbol)
+        if ren is None:
+            return None
+        pm = QPixmap(max(1, int(size * dpr)), max(1, int(size * dpr)))
+        pm.setDevicePixelRatio(dpr)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        ren.render(p, QRectF(0, 0, size, size))
+        p.end()
+        if len(self._pix_cache) > 120:
+            self._pix_cache.clear()
+        self._pix_cache[k] = pm
         return pm
 
-    # ---- desenho ----
+    # ---- painting ----
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
         ox, oy, s = self._geom()
-        font = QFont(self.font()); font.setPointSizeF(max(7.0, s * 0.15)); font.setBold(True); p.setFont(font)
+        font = QFont(self.font())
+        font.setPointSizeF(max(7.0, s * 0.145))
+        font.setBold(True)
+        p.setFont(font)
+
+        theme = self._theme
+        light_col = QColor(theme.light)
+        dark_col = QColor(theme.dark)
+        last_move_col = QColor(*theme.last_move_rgba)
+        select_col = QColor(*theme.select_rgba)
+        coord_on_light = QColor(theme.coord_on_light)
+        coord_on_dark = QColor(theme.coord_on_dark)
 
         for sq in chess.SQUARES:
             r = self._sq_rect(sq)
             light = (chess.square_file(sq) + chess.square_rank(sq)) % 2 == 1
-            p.fillRect(r, QColor(LIGHT_SQ if light else DARK_SQ))
+            p.fillRect(r, light_col if light else dark_col)
             if self.last_move and sq in (self.last_move.from_square, self.last_move.to_square):
-                p.fillRect(r, QColor(255, 200, 40, 105))
+                p.fillRect(r, last_move_col)
             if sq in self.user_highlights:
-                hc = QColor(self.user_highlights[sq]); hc.setAlpha(130)
+                hc = QColor(self.user_highlights[sq])
+                hc.setAlpha(130)
                 p.fillRect(r, hc)
             if sq == self._selected:
-                p.fillRect(r, QColor(60, 160, 255, 110))
+                p.fillRect(r, select_col)
 
-        # coordenadas nos cantos
+        # Subtle outer frame around board
+        p.setPen(QPen(QColor(BORDER), 1.0))
+        p.setBrush(Qt.NoBrush)
+        p.drawRect(QRectF(ox - 0.5, oy - 0.5, s * 8 + 1.0, s * 8 + 1.0))
+
+        # Coordinates (always standard a-h / 1-8 LTR corners)
         bottom_rank = 7 if self.flipped else 0
         left_file = 7 if self.flipped else 0
         for i in range(8):
             f = 7 - i if self.flipped else i
             r = self._sq_rect(chess.square(f, bottom_rank))
-            p.setPen(QColor(DARK_SQ if (f + bottom_rank) % 2 == 1 else LIGHT_SQ))
-            p.drawText(r.adjusted(0, 0, -s * 0.06, -s * 0.04), Qt.AlignRight | Qt.AlignBottom, "abcdefgh"[f])
+            p.setPen(coord_on_light if (f + bottom_rank) % 2 == 1 else coord_on_dark)
+            p.drawText(
+                r.adjusted(0, 0, -s * 0.06, -s * 0.04),
+                Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignBottom,
+                "abcdefgh"[f],
+            )
             rk = i if self.flipped else 7 - i
             r = self._sq_rect(chess.square(left_file, rk))
-            p.setPen(QColor(DARK_SQ if (left_file + rk) % 2 == 1 else LIGHT_SQ))
-            p.drawText(r.adjusted(s * 0.06, s * 0.04, 0, 0), Qt.AlignLeft | Qt.AlignTop, str(rk + 1))
+            p.setPen(coord_on_light if (left_file + rk) % 2 == 1 else coord_on_dark)
+            p.drawText(
+                r.adjusted(s * 0.06, s * 0.04, 0, 0),
+                Qt.AlignLeft | Qt.AlignAbsolute | Qt.AlignTop,
+                str(rk + 1),
+            )
 
-        # destinos legais
+        # Legal move targets
         active_sq = self._drag_sq if self._dragging_piece else self._selected
         if active_sq is not None:
             p.setPen(Qt.NoPen)
@@ -209,12 +302,14 @@ class BoardWidget(QWidget):
                     cap = self.board.piece_at(m.to_square) is not None
                     p.setBrush(QColor(0, 0, 0, 55))
                     if cap:
-                        p.setPen(QPen(QColor(0, 0, 0, 70), s * 0.08)); p.setBrush(Qt.NoBrush)
-                        p.drawEllipse(c, s * 0.42, s * 0.42); p.setPen(Qt.NoPen)
+                        p.setPen(QPen(QColor(0, 0, 0, 72), s * 0.08))
+                        p.setBrush(Qt.NoBrush)
+                        p.drawEllipse(c, s * 0.42, s * 0.42)
+                        p.setPen(Qt.NoPen)
                     else:
                         p.drawEllipse(c, s * 0.16, s * 0.16)
 
-        # peças estáticas
+        # Static pieces
         size = max(1, int(s))
         for sq, pc in self.board.piece_map().items():
             if self._dragging_piece and sq == self._drag_sq:
@@ -227,26 +322,26 @@ class BoardWidget(QWidget):
                 r = self._sq_rect(sq)
                 p.drawPixmap(QPointF(r.x(), r.y()), pm)
 
-        # peça em animação discreta
+        # Animated piece
         if self._anim_piece_key is not None and self._anim_from is not None and self._anim_to is not None:
             pm = self._piece_pix(self._anim_piece_key, size)
             if pm:
                 ra = self._sq_rect(self._anim_from)
                 rb = self._sq_rect(self._anim_to)
-                t = self._anim_t
-                x = ra.x() + (rb.x() - ra.x()) * t
-                y = ra.y() + (rb.y() - ra.y()) * t
+                t_val = self._anim_t
+                x = ra.x() + (rb.x() - ra.x()) * t_val
+                y = ra.y() + (rb.y() - ra.y()) * t_val
                 p.drawPixmap(QPointF(x, y), pm)
 
-        # setas do motor / Game Review + setas manuais do usuário
+        # Arrows (engine / review + manual)
         for a in self.arrows:
             self._draw_arrow(p, *a, s)
         for a in self.user_arrows:
             self._draw_arrow(p, *a, s)
         if self._rdrag_from is not None and self._rdrag_to is not None and self._rdrag_from != self._rdrag_to:
-            self._draw_arrow(p, self._rdrag_from, self._rdrag_to, "#f28c28", s)
+            self._draw_arrow(p, self._rdrag_from, self._rdrag_to, ACCENT, s)
 
-        # badge da classificação
+        # Move classification badge
         if self._badge is not None:
             from .badges import badge_pixmap
             bsq, mclass = self._badge
@@ -255,7 +350,7 @@ class BoardWidget(QWidget):
             pm = badge_pixmap(mclass, bsize)
             p.drawPixmap(QPointF(r.right() - bsize * 0.82, r.top() - bsize * 0.18), pm)
 
-        # peça sendo arrastada por cima de tudo
+        # Dragged piece on top
         if self._dragging_piece and self._drag_sq is not None and self._drag_pos is not None:
             pc = self.board.piece_at(self._drag_sq)
             if pc is not None:
@@ -267,7 +362,8 @@ class BoardWidget(QWidget):
     def _draw_arrow(self, p: QPainter, frm: int, to: int, color: str, s: float) -> None:
         a, b = self._sq_rect(frm).center(), self._sq_rect(to).center()
         w, head = s * 0.16, s * 0.36
-        c = QColor(color); c.setAlpha(215)
+        c = QColor(color)
+        c.setAlpha(215)
 
         if is_knight_delta(frm, to):
             self._draw_knight_arrow(p, frm, to, a, b, c, w, head, s)
@@ -295,18 +391,14 @@ class BoardWidget(QWidget):
         head: float,
         s: float,
     ) -> None:
-        """Desenha seta em L para movimentos de cavalo (primeiro o trecho de 2 casas, depois 1 casa)."""
+        """Draw L-shaped arrow for knight moves (2-square leg first, then 1-square leg)."""
         df = abs(chess.square_file(to) - chess.square_file(frm))
-        dr = abs(chess.square_rank(to) - chess.square_rank(frm))
-        # Cotovelo no fim do trecho longo (2 casas)
         elbow = QPointF(b.x(), a.y()) if df == 2 else QPointF(a.x(), b.y())
 
-        # Direção do primeiro segmento (para recuar levemente do centro da casa inicial)
         dx1, dy1 = elbow.x() - a.x(), elbow.y() - a.y()
         l1 = math.hypot(dx1, dy1) or 1.0
         start = QPointF(a.x() + (dx1 / l1) * s * 0.12, a.y() + (dy1 / l1) * s * 0.12)
 
-        # Direção do segundo segmento (para encaixar a ponta da seta)
         dx2, dy2 = b.x() - elbow.x(), b.y() - elbow.y()
         l2 = math.hypot(dx2, dy2) or 1.0
         ux, uy = dx2 / l2, dy2 / l2
@@ -331,7 +423,7 @@ class BoardWidget(QWidget):
             QPointF(base.x() - nx * head * 0.52, base.y() - ny * head * 0.52),
         ]))
 
-    # ---- interação (clique-clique, arrastar-e-soltar e setas manuais) ----
+    # ---- interaction ----
     def _arrow_color_for_mods(self, mods) -> str:
         if mods & Qt.ControlModifier:
             return "#5c8bb0"
@@ -339,7 +431,7 @@ class BoardWidget(QWidget):
             return "#6aa84f"
         if mods & Qt.AltModifier:
             return "#ca3431"
-        return "#f28c28"
+        return ACCENT
 
     def _try_emit_move(self, frm: int, to: int, gpos) -> bool:
         moves = [m for m in self.board.legal_moves if m.from_square == frm and m.to_square == to]
@@ -365,7 +457,6 @@ class BoardWidget(QWidget):
         if not self.interactive or e.button() != Qt.LeftButton:
             return
 
-        # Clique esquerdo limpa setas/marcações manuais
         if self.user_arrows or self.user_highlights:
             self.user_arrows.clear()
             self.user_highlights.clear()
@@ -375,7 +466,6 @@ class BoardWidget(QWidget):
             self.update()
             return
 
-        # Se já havia seleção e clicou em destino legal, faz o lance (clique-clique)
         if self._selected is not None and sq != self._selected:
             if self._try_emit_move(self._selected, sq, e.globalPosition().toPoint()):
                 return
@@ -450,8 +540,8 @@ class BoardWidget(QWidget):
     def _ask_promotion(self, moves, gpos) -> Optional[chess.Move]:
         menu = QMenu(self)
         acts = {}
-        for pt, name in _PROMO_NAMES:
-            acts[menu.addAction(name)] = pt
+        for pt, i18n_key in _PROMO_KEYS:
+            acts[menu.addAction(t(i18n_key))] = pt
         chosen = menu.exec(gpos)
         if chosen is None:
             return None

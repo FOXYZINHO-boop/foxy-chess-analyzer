@@ -1,12 +1,16 @@
-"""Gráfico interativo de avaliação da partida (QPainter) com hover e tooltip ao vivo."""
+"""Interactive game evaluation graph (QPainter) with live hover pill and click-to-seek."""
 from __future__ import annotations
+
 from typing import Dict, List, Optional, Tuple
+
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QWidget
+
 from .. import evalutil
+from ..i18n import t
 from ..review.criteria import CLASS_META, MoveClass
-from .theme import ACCENT
+from .theme import ACCENT, BG, BORDER, SURFACE, TEXT
 
 EvalPoint = Tuple[int, float, Optional[int], Optional[int]]  # ply, frac_white (0..1), cp, mate
 
@@ -16,8 +20,8 @@ class EvalGraph(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumHeight(92)
-        self.setMaximumHeight(112)
+        self.setMinimumHeight(90)
+        self.setMaximumHeight(110)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setCursor(Qt.PointingHandCursor)
         self.setMouseTracking(True)
@@ -27,6 +31,9 @@ class EvalGraph(QWidget):
         self._current_ply: int = 0
         self._hover_idx: Optional[int] = None
         self._dragging = False
+
+    def retranslate_ui(self) -> None:
+        self.update()
 
     def set_data(
         self,
@@ -69,21 +76,21 @@ class EvalGraph(QWidget):
         n = len(self._points)
         if n == 1:
             return 0
-        t = max(0.0, min(1.0, (x - rect.left()) / rect.width()))
-        return int(round(t * (n - 1)))
+        frac = max(0.0, min(1.0, (x - rect.left()) / rect.width()))
+        return int(round(frac * (n - 1)))
 
     def paintEvent(self, _) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        rect = QRectF(2, 2, max(1, self.width() - 4), max(1, self.height() - 4))
+        rect = QRectF(1.5, 1.5, max(1, self.width() - 3), max(1, self.height() - 3))
 
         clip = QPainterPath()
         clip.addRoundedRect(rect, 8, 8)
         p.save()
         p.setClipPath(clip)
 
-        # Fundo escuro (vantagem das pretas)
-        p.fillRect(rect, QColor("#181a1f"))
+        # Dark background (Black advantage)
+        p.fillRect(rect, QColor(SURFACE))
 
         mid_y = rect.center().y()
         if self._points:
@@ -93,77 +100,82 @@ class EvalGraph(QWidget):
                 for i, (_, frac, _, _) in enumerate(self._points)
             ]
 
-            # Área clara (vantagem brancas)
-            poly = QPolygonF([QPointF(rect.left(), rect.bottom())] + pts + [QPointF(rect.right(), rect.bottom())])
+            # Light area (White advantage)
+            poly = QPolygonF(
+                [QPointF(rect.left(), rect.bottom())] + pts + [QPointF(rect.right(), rect.bottom())]
+            )
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor("#dfe2e6"))
+            p.setBrush(QColor("#e2e8f0"))
             p.drawPolygon(poly)
 
-            # Curva principal
+            # Main curve
             path = QPainterPath(pts[0])
             for pt in pts[1:]:
                 path.lineTo(pt)
             p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(QColor("#8d939e"), 1.5))
+            p.setPen(QPen(QColor("#94a3b8"), 1.5))
             p.drawPath(path)
 
-            # Linha central (0.0)
-            p.setPen(QPen(QColor(130, 136, 148, 120), 1, Qt.DashLine))
+            # Equality baseline (0.0)
+            p.setPen(QPen(QColor(148, 163, 184, 110), 1, Qt.DashLine))
             p.drawLine(QPointF(rect.left(), mid_y), QPointF(rect.right(), mid_y))
 
-            # Marcadores de momentos relevantes
+            # Key moment dots
             highlight = {MoveClass.BRILHANTE, MoveClass.OTIMO, MoveClass.PERDIDO, MoveClass.ERRO_GRAVE}
             for i, (ply, _, _, _) in enumerate(self._points):
                 mc = self._markers.get(ply)
                 if mc in highlight:
                     _, _, col = CLASS_META[mc]
-                    p.setPen(QPen(QColor("#141518"), 1.2))
+                    p.setPen(QPen(QColor(BG), 1.2))
                     p.setBrush(QColor(col))
                     p.drawEllipse(pts[i], 3.8, 3.8)
 
-            # Linha guia de hover + pílula flutuante
+            # Hover guide + floating pill
             if self._hover_idx is not None and 0 <= self._hover_idx < n:
                 hx = pts[self._hover_idx].x()
-                p.setPen(QPen(QColor(255, 255, 255, 110), 1.0, Qt.SolidLine))
+                p.setPen(QPen(QColor(241, 245, 249, 115), 1.0, Qt.SolidLine))
                 p.drawLine(QPointF(hx, rect.top()), QPointF(hx, rect.bottom()))
-                p.setPen(QPen(QColor("#141518"), 1.2))
+                p.setPen(QPen(QColor(BG), 1.2))
                 p.setBrush(QColor("#ffffff"))
                 p.drawEllipse(pts[self._hover_idx], 4.0, 4.0)
 
                 ply, _, cp, mate = self._points[self._hover_idx]
                 sc = evalutil.format_score(cp, mate)
-                lbl = self._labels.get(ply, "Início")
+                lbl = self._labels.get(ply, t("board.evalgraph_start"))
                 tip = f"{lbl}  {sc}"
-                f = QFont(self.font()); f.setPixelSize(10); f.setBold(True); p.setFont(f)
+                f = QFont(self.font())
+                f.setPixelSize(10)
+                f.setBold(True)
+                p.setFont(f)
                 fm = p.fontMetrics()
                 tw = fm.horizontalAdvance(tip) + 12
                 th = 18
                 tx = max(rect.left() + 4, min(rect.right() - tw - 4, hx - tw / 2))
                 ty = rect.top() + 4
                 pill = QRectF(tx, ty, tw, th)
-                p.setPen(QPen(QColor("#3c404a"), 1.0))
-                p.setBrush(QColor(24, 26, 31, 230))
+                p.setPen(QPen(QColor(BORDER), 1.0))
+                p.setBrush(QColor(13, 17, 23, 232))
                 p.drawRoundedRect(pill, 5, 5)
-                p.setPen(QColor("#f0f2f5"))
+                p.setPen(QColor(TEXT))
                 p.drawText(pill, Qt.AlignCenter, tip)
 
-            # Indicador do ply atual
+            # Active ply marker
             for i, (ply, _, _, _) in enumerate(self._points):
                 if ply == self._current_ply:
                     cx = pts[i].x()
                     p.setPen(QPen(QColor(ACCENT), 2.0))
                     p.drawLine(QPointF(cx, rect.top()), QPointF(cx, rect.bottom()))
-                    p.setPen(QPen(QColor("#141518"), 1.2))
+                    p.setPen(QPen(QColor(BG), 1.2))
                     p.setBrush(QColor(ACCENT))
                     p.drawEllipse(pts[i], 4.2, 4.2)
                     break
         else:
-            p.setPen(QPen(QColor("#323640"), 1, Qt.DashLine))
+            p.setPen(QPen(QColor(BORDER), 1, Qt.DashLine))
             p.drawLine(QPointF(rect.left(), mid_y), QPointF(rect.right(), mid_y))
 
         p.restore()
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor("#323640"), 1.0))
+        p.setPen(QPen(QColor(BORDER), 1.0))
         p.drawPath(clip)
 
     def mousePressEvent(self, e) -> None:

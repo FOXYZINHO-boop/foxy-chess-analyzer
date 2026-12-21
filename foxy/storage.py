@@ -77,6 +77,12 @@ CREATE TABLE IF NOT EXISTS chesscom_cache (
     payload TEXT NOT NULL,
     fetched_at REAL NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS lichess_cache (
+    username TEXT PRIMARY KEY,
+    fetched_at INTEGER NOT NULL,
+    payload_json TEXT NOT NULL
+);
 """
 
 
@@ -367,3 +373,83 @@ class Storage:
                 "ON CONFLICT(url) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at",
                 (url, payload, time.time()),
             )
+
+    # ---------- cache Lichess ----------
+    def load_lichess_cache(self, username: str, max_age_s: float = 600.0) -> Optional[str]:
+        key = username.strip().lower()
+        if not key:
+            return None
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT payload_json, fetched_at FROM lichess_cache WHERE username = ?",
+                (key,),
+            ).fetchone()
+            if row is None:
+                return None
+            if (time.time() - int(row["fetched_at"])) > max_age_s:
+                return None
+            return str(row["payload_json"])
+
+    def save_lichess_cache(self, username: str, payload_json: str) -> None:
+        key = username.strip().lower()
+        if not key:
+            return
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO lichess_cache(username, fetched_at, payload_json) VALUES(?, ?, ?) "
+                "ON CONFLICT(username) DO UPDATE SET fetched_at = excluded.fetched_at, "
+                "payload_json = excluded.payload_json",
+                (key, int(time.time()), payload_json),
+            )
+
+    # ---------- consultas agregadas (stats / mistake trainer) ----------
+    def list_all_analyzed_games(self, limit: int = 500) -> List[Dict[str, Any]]:
+        """Return games that have saved analyses along with their latest analysis positions."""
+        with self._connect() as conn:
+            game_rows = conn.execute(
+                """SELECT g.id AS game_id, g.source, g.source_id, g.white, g.black,
+                          g.white_elo, g.black_elo, g.result, g.date, g.event,
+                          g.time_class, g.opening, g.pgn, g.updated_at,
+                          a.id AS analysis_id, a.engine_name, a.target_depth, a.multipv,
+                          a.completed, a.white_accuracy, a.black_accuracy,
+                          a.created_at AS analyzed_at
+                   FROM games g
+                   INNER JOIN analyses a ON a.id = (
+                       SELECT id FROM analyses
+                       WHERE game_id = g.id
+                       ORDER BY completed DESC, target_depth DESC, id DESC
+                       LIMIT 1
+                   )
+                   ORDER BY g.updated_at DESC, g.id DESC
+                   LIMIT ?""",
+                (limit,),
+            ).fetchall()
+
+            results: List[Dict[str, Any]] = []
+            for row in game_rows:
+                item = dict(row)
+                pos_rows = conn.execute(
+                    """SELECT ply, fen, lines_json, move_class, explanation
+                       FROM positions
+                       WHERE analysis_id = ?
+                       ORDER BY ply ASC""",
+                    (row["analysis_id"],),
+                ).fetchall()
+                positions: List[Dict[str, Any]] = []
+                for pr in pos_rows:
+                    try:
+                        lines = json.loads(pr["lines_json"])
+                    except ValueError:
+                        lines = []
+                    positions.append(
+                        {
+                            "ply": int(pr["ply"]),
+                            "fen": str(pr["fen"]),
+                            "lines": lines if isinstance(lines, list) else [],
+                            "move_class": str(pr["move_class"] or ""),
+                            "explanation": str(pr["explanation"] or ""),
+                        }
+                    )
+                item["positions"] = positions
+                results.append(item)
+            return results

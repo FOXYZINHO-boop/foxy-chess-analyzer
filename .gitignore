@@ -8,3 +8,4 @@ engine/*/
 *.db
 *.spec
 assets/foxy.ico
+.env

@@ -40,10 +40,10 @@ def test_live_analysis_updates_ui(app):
     w = MainWindow(Settings(preset="rapida", live_analysis=True, multipv=2, time_limit_s=10))
     w.show()
     w.load_game(pgn_io.read_games(PGN)[0])
-    assert _wait(app, lambda: "prof. 14/14" in w.engine_status.text())
+    assert _wait(app, lambda: "depth 14/14" in w.engine_status.text())
     assert w.board.arrows and "<b" in w.engine_lines.text()
     w._goto(4)                                  # navegar cancela e reinicia
-    assert _wait(app, lambda: "prof. 14/14" in w.engine_status.text())
+    assert _wait(app, lambda: "depth 14/14" in w.engine_status.text())
     w.close()
 
 
@@ -119,7 +119,7 @@ def test_retry_bad_move_does_not_alter_mainline(app, tmp_path):
     best = w.game_review.move_at(6).best_move
     assert best is not None
     w._on_user_move(best)
-    assert "Excelente" in w.review_panel.move_expl.text()
+    assert "Excellent" in w.review_panel.move_expl.text()
     assert w.model.moves == orig_moves
     w._exit_retry()
     assert w._retry_ply is None and w.model.ply == 6
@@ -201,7 +201,7 @@ def test_paste_pgn_tab_auto_flip_and_evalbar(app, tmp_path):
     assert "PlayerA (699)" in w.title.text() and "PlayerB (677)" in w.title.text()
 
     w.evalbar.set_score(-250, None)
-    assert w.evalbar._text == "2.5" and "Brancas" in w.evalbar.toolTip()
+    assert w.evalbar._text == "2.5" and "White" in w.evalbar.toolTip()
     w.evalbar.grab().save(str(tmp_path / "evalbar.png"))
     assert (tmp_path / "evalbar.png").stat().st_size > 200
     w.close()

@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
+from ..i18n import t
+
 
 class MoveClass(str, Enum):
     BRILHANTE = "brilhante"
@@ -23,7 +25,7 @@ class MoveClass(str, Enum):
     ERRO_GRAVE = "erro_grave"
 
 
-# código -> (rótulo pt-BR, símbolo curto, cor hex)
+# código -> (rótulo padrão, símbolo curto, cor hex)
 CLASS_META: dict[MoveClass, tuple[str, str, str]] = {
     MoveClass.BRILHANTE: ("Brilhante", "!!", "#1baca6"),
     MoveClass.OTIMO: ("Ótimo", "!", "#5c8bb0"),
@@ -36,6 +38,21 @@ CLASS_META: dict[MoveClass, tuple[str, str, str]] = {
     MoveClass.PERDIDO: ("Perdido", "×", "#db6e35"),
     MoveClass.ERRO_GRAVE: ("Erro grave", "??", "#ca3431"),
 }
+
+CLASS_I18N_KEYS: dict[MoveClass, str] = {
+    mc: f"move_class.{mc.value}" for mc in MoveClass
+}
+
+
+def class_label(mc: MoveClass) -> str:
+    """Return the localized display label for a MoveClass."""
+    return t(CLASS_I18N_KEYS[mc])
+
+
+def class_meta(mc: MoveClass) -> tuple[str, str, str]:
+    """Return `(localized_label, short_symbol, hex_color)` for a MoveClass."""
+    _, sym, col = CLASS_META[mc]
+    return class_label(mc), sym, col
 
 CLASS_ORDER: tuple[MoveClass, ...] = (
     MoveClass.BRILHANTE,

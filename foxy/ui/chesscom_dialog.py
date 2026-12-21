@@ -1,13 +1,30 @@
-"""Diálogo de importação de partidas públicas do Chess.com (sem senha, com cache local)."""
+"""Dialog to import public games from Chess.com (no password, local SQLite cache)."""
 from __future__ import annotations
+
 from typing import List, Optional
+
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel,
     QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
+
 from ..chesscom import ChessComClient, ChessComError, ChessComGame, filter_games
+from ..i18n import is_rtl, t
 from ..storage import Storage
+
+_MODE_I18N = {
+    "rapid": "chesscom.mode_rapid",
+    "blitz": "chesscom.mode_blitz",
+    "bullet": "chesscom.mode_bullet",
+    "daily": "chesscom.mode_daily",
+}
+
+_RESULT_I18N = {
+    "vitoria": "chesscom.result_win",
+    "derrota": "chesscom.result_loss",
+    "empate": "chesscom.result_draw",
+}
 
 
 class _FetchWorker(QThread):
@@ -24,14 +41,15 @@ class _FetchWorker(QThread):
         except ChessComError as e:
             self.failed.emit(str(e))
         except Exception as e:
-            self.failed.emit(f"Erro inesperado: {e}")
+            self.failed.emit(t("chesscom.unexpected_err_fmt", err=e))
 
 
 class ChessComDialog(QDialog):
     def __init__(self, username: str, storage: Storage, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Importar partidas do Chess.com")
-        self.resize(780, 520)
+        self.setLayoutDirection(Qt.RightToLeft if is_rtl() else Qt.LeftToRight)
+        self.setWindowTitle(t("chesscom.title"))
+        self.resize(800, 520)
         self._storage = storage
         self._client = ChessComClient(storage=storage)
         self._worker: Optional[_FetchWorker] = None
@@ -40,56 +58,80 @@ class ChessComDialog(QDialog):
         self.selected_game: Optional[ChessComGame] = None
 
         lay = QVBoxLayout(self)
-        lay.setSpacing(8)
+        lay.setContentsMargins(14, 14, 14, 14)
+        lay.setSpacing(10)
 
-        # Linha 1: usuário + mês + carregar/atualizar
+        # Row 1: user + month + fetch/refresh
         r1 = QHBoxLayout()
-        r1.addWidget(QLabel("Usuário:"))
+        r1.setSpacing(6)
+        r1.addWidget(QLabel(t("chesscom.user")))
         self.user_edit = QLineEdit(username or "")
-        self.user_edit.setPlaceholderText("Seu usuário público do Chess.com (ex.: hikaru)")
+        self.user_edit.setPlaceholderText(t("chesscom.user_placeholder"))
         self.user_edit.returnPressed.connect(lambda: self._load_archives(force=False))
-        self.load_btn = QPushButton("Buscar meses")
+        self.load_btn = QPushButton(t("chesscom.fetch_months"))
+        self.load_btn.setCursor(Qt.PointingHandCursor)
         self.load_btn.clicked.connect(lambda: self._load_archives(force=False))
         self.month_cb = QComboBox()
         self.month_cb.setMinimumWidth(120)
         self.month_cb.currentIndexChanged.connect(lambda: self._load_selected_month(force=False))
-        self.refresh_btn = QPushButton("Atualizar")
-        self.refresh_btn.setToolTip("Ignora o cache local e baixa novamente")
+        self.refresh_btn = QPushButton(t("chesscom.refresh"))
+        self.refresh_btn.setCursor(Qt.PointingHandCursor)
+        self.refresh_btn.setToolTip(t("chesscom.refresh_tip"))
         self.refresh_btn.clicked.connect(lambda: self._load_selected_month(force=True))
         r1.addWidget(self.user_edit, 1)
         r1.addWidget(self.load_btn)
-        r1.addWidget(QLabel("Mês:"))
+        r1.addWidget(QLabel(t("chesscom.month")))
         r1.addWidget(self.month_cb)
         r1.addWidget(self.refresh_btn)
         lay.addLayout(r1)
 
-        # Linha 2: filtros
+        # Row 2: filters
         r2 = QHBoxLayout()
-        r2.addWidget(QLabel("Modalidade:"))
+        r2.setSpacing(6)
+        r2.addWidget(QLabel(t("chesscom.mode")))
         self.tc_cb = QComboBox()
-        for label, val in (("Todas", ""), ("Rápida (Rapid)", "rapid"), ("Blitz", "blitz"),
-                           ("Bullet", "bullet"), ("Diária (Daily)", "daily")):
-            self.tc_cb.addItem(label, val)
+        for key, val in (
+            ("chesscom.mode_all", ""),
+            ("chesscom.mode_rapid", "rapid"),
+            ("chesscom.mode_blitz", "blitz"),
+            ("chesscom.mode_bullet", "bullet"),
+            ("chesscom.mode_daily", "daily"),
+        ):
+            self.tc_cb.addItem(t(key), val)
         self.tc_cb.currentIndexChanged.connect(self._apply_filters)
 
         r2.addWidget(self.tc_cb)
-        r2.addWidget(QLabel("Resultado:"))
+        r2.addWidget(QLabel(t("chesscom.result")))
         self.res_cb = QComboBox()
-        for label, val in (("Todos", ""), ("Vitória", "vitoria"), ("Derrota", "derrota"), ("Empate", "empate")):
-            self.res_cb.addItem(label, val)
+        for key, val in (
+            ("chesscom.result_all", ""),
+            ("chesscom.result_win", "vitoria"),
+            ("chesscom.result_loss", "derrota"),
+            ("chesscom.result_draw", "empate"),
+        ):
+            self.res_cb.addItem(t(key), val)
         self.res_cb.currentIndexChanged.connect(self._apply_filters)
         r2.addWidget(self.res_cb)
 
         self.opp_edit = QLineEdit()
-        self.opp_edit.setPlaceholderText("Filtrar adversário…")
+        self.opp_edit.setPlaceholderText(t("chesscom.filter_opp"))
         self.opp_edit.textChanged.connect(self._apply_filters)
         r2.addWidget(self.opp_edit, 1)
         lay.addLayout(r2)
 
-        # Tabela de partidas
+        # Games table
         self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels(["Data", "Modalidade", "Cor", "Adversário", "Rating", "Resultado"])
+        self.table.setHorizontalHeaderLabels([
+            t("chesscom.col_date"),
+            t("chesscom.col_mode"),
+            t("chesscom.col_color"),
+            t("chesscom.col_opponent"),
+            t("chesscom.col_rating"),
+            t("chesscom.col_result"),
+        ])
         self.table.verticalHeader().setVisible(False)
+        self.table.setAlternatingRowColors(True)
+        self.table.setShowGrid(False)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -103,14 +145,18 @@ class ChessComDialog(QDialog):
         hh.setSectionResizeMode(5, QHeaderView.ResizeToContents)
         lay.addWidget(self.table, 1)
 
-        # Rodapé
+        # Footer
         foot = QHBoxLayout()
-        self.status_lbl = QLabel("Pronto (API pública — nunca pedimos sua senha).")
+        foot.setSpacing(8)
+        self.status_lbl = QLabel(t("chesscom.status_ready"))
         self.status_lbl.setObjectName("muted")
-        self.open_btn = QPushButton("Abrir para análise")
+        self.open_btn = QPushButton(t("chesscom.open_btn"))
+        self.open_btn.setObjectName("primary")
+        self.open_btn.setCursor(Qt.PointingHandCursor)
         self.open_btn.setEnabled(False)
         self.open_btn.clicked.connect(self._accept_selected)
-        cancel_btn = QPushButton("Fechar")
+        cancel_btn = QPushButton(t("app.close"))
+        cancel_btn.setCursor(Qt.PointingHandCursor)
         cancel_btn.clicked.connect(self.reject)
         foot.addWidget(self.status_lbl, 1)
         foot.addWidget(self.open_btn)
@@ -143,7 +189,7 @@ class ChessComDialog(QDialog):
         user = self.user_edit.text().strip()
         if not user:
             return
-        self.status_lbl.setText(f"Buscando meses de {user}…")
+        self.status_lbl.setText(t("chesscom.fetching_months_fmt", user=user))
         self._run_async(lambda: self._client.list_archives(user, force_refresh=force), self._on_archives)
 
     def _on_archives(self, archives: List[str]) -> None:
@@ -155,7 +201,7 @@ class ChessComDialog(QDialog):
             self.month_cb.addItem(label, url)
         self.month_cb.blockSignals(False)
         if not archives:
-            self.status_lbl.setText("Nenhuma partida pública encontrada para este usuário.")
+            self.status_lbl.setText(t("chesscom.no_public_games"))
             self._all_games = []
             self._apply_filters()
             return
@@ -166,7 +212,7 @@ class ChessComDialog(QDialog):
         user = self.user_edit.text().strip()
         if not url or not user:
             return
-        self.status_lbl.setText(f"Carregando partidas de {self.month_cb.currentText()}…")
+        self.status_lbl.setText(t("chesscom.loading_month_fmt", month=self.month_cb.currentText()))
         self._run_async(
             lambda: self._client.get_month_games(user, url, force_refresh=force),
             self._on_games,
@@ -185,15 +231,25 @@ class ChessComDialog(QDialog):
         )
         self.table.setRowCount(len(self._filtered))
         for r, g in enumerate(self._filtered):
-            cor = "Brancas" if g.user_color == "white" else "Pretas"
-            rating_txt = f"{g.opponent_rating} (você: {g.user_rating})" if g.opponent_rating else "—"
-            vals = (g.date_str, g.time_class.capitalize(), cor, g.opponent, rating_txt, g.result_label)
+            color_txt = t("app.white") if g.user_color == "white" else t("app.black")
+            rating_txt = (
+                t("chesscom.rating_you_fmt", opp=g.opponent_rating, you=g.user_rating)
+                if g.opponent_rating
+                else "—"
+            )
+            mode_key = _MODE_I18N.get(g.time_class.lower())
+            mode_txt = t(mode_key) if mode_key else g.time_class.capitalize()
+            res_key = _RESULT_I18N.get(g.result_for_user)
+            res_txt = t(res_key) if res_key else g.result_for_user
+            vals = (g.date_str, mode_txt, color_txt, g.opponent, rating_txt, res_txt)
             for c, txt in enumerate(vals):
                 item = QTableWidgetItem(txt)
                 if c in (0, 1, 2, 4, 5):
                     item.setTextAlignment(Qt.AlignCenter)
                 self.table.setItem(r, c, item)
-        self.status_lbl.setText(f"{len(self._filtered)} de {len(self._all_games)} partida(s) exibida(s).")
+        self.status_lbl.setText(
+            t("chesscom.shown_count_fmt", shown=len(self._filtered), total=len(self._all_games))
+        )
         self.open_btn.setEnabled(False)
 
     def _accept_selected(self) -> None:
