@@ -4,13 +4,13 @@
 
 > 🇧🇷 **[Leia este guia em Português (README.pt-BR.md)](README.pt-BR.md)**
 
-> **Free & Non-Commercial License:** Foxy Chess Analyzer is **100% free** for personal, educational, and non-commercial use under the **[PolyForm Noncommercial License 1.0.0](LICENSE)**. It **may not be used commercially or resold** without written permission. Third-party components remain under their own licenses — see [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+> **Open-Source License (GPLv3):** Foxy Chess Analyzer is **free and open-source software** licensed under the **[GNU General Public License v3.0 (GPLv3)](LICENSE)**, ensuring full license compatibility with Stockfish and `python-chess`. Third-party credits and notices are listed in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
 ![Foxy Chess Analyzer — Game Review](docs/screenshots/game_review.png)
 
 ## Why Foxy Chess Analyzer?
 
-Studying your own chess games should be **free, fast, and unlimited**. Foxy Chess Analyzer is an **independent, source-available** desktop app designed to help chess players review their finished games and study positions locally on their own computer — with **no subscriptions, no daily review limits, no ads, and no paid AI APIs**.
+Studying your own chess games should be **free, fast, and unlimited**. Foxy Chess Analyzer is an **independent, open-source (GPLv3)** desktop app designed to help chess players review their finished games and study positions locally on their own computer — with **no subscriptions, no daily review limits, no ads, and no paid AI APIs**.
 
 > **Important disclaimer:** Foxy Chess Analyzer is an independent project inspired by modern game review workflows. It is **not** affiliated with, endorsed by, or reproducing the proprietary algorithm of Chess.com. All move classifications, accuracy estimates, and tactical explanations are generated locally by our own review engine (`foxy/review/`). This tool is strictly for **post-game study and analysis** — never for live game assistance.
 
@@ -21,10 +21,10 @@ Studying your own chess games should be **free, fast, and unlimited**. Foxy Ches
 - **Premium Dark UI Redesign:** Clean, distraction-free dark workspace tailored for long study sessions, with crisp typography, clear evaluation feedback, and intuitive controls.
 - **6 Languages Built-In:** **English** (default on first launch), **Português**, **Español**, **Русский**, **简体中文**, and **العربية** (with full right-to-left / RTL layout support). Switch languages anytime right from the app.
 - **5 Chess Piece Sets & 5 Board Color Themes:** Choose your favorite look in the live **Board & Pieces** preview selector — 5 piece sets (**Classic cburnett**, **Neo Tournament**, **Carved Wood**, **Minimalist Modern**, **Editorial Ink**) and 5 board color themes (**Classic Wood**, **Tournament Green**, **Ocean Slate**, **Walnut Dark**, **Obsidian Night**).
-- **Wooden Chess Sound Effects:** Tactile wooden board audio for moves, captures, castling, check, promotion, and game end, complete with **volume slider and mute controls**.
-- **Built-In Quick Guide:** Click the **book icon** in the top bar anytime for an interactive overview of controls, move badges, and study shortcuts.
-- **Full Game Review (10 Move Classes):** Brilliant (`!!`), Great (`!`), Best (`★`), Excellent (`✓`), Good (`•`), Book (`B`), Inaccuracy (`?!`), Mistake (`?`), Miss (`×`), and Blunder (`??`), each with custom vector icons.
-- **Non-Destructive Variation Exploration:** Play side-lines directly on the board to test "what if?" ideas without losing the main game or overwriting your cached Game Review — return to the main line anytime in one click.
+- **Foxy Coach (100% Offline Move Explainer):** Cute minimalist fox mascot with 4 mood expressions (*happy, calm, thinking, surprised*) presenting natural, multi-variant explanations in all 6 languages — diagnosing hung pieces with exact squares, tactical refutations, king safety drops, passed pawns, forced mates, and practical game-state context without any paid LLM API.
+- **Redesigned Pure-Vector Move Badges (10 Classes):** Crisp circular SVG icons for Brilliant (`!!`), Great (`!`), Best (`★`), Excellent, Good, Book, Inaccuracy (`?!`), Mistake (`?`), Miss (`×`), and Blunder (`??`), optimized for both small move-tree badges and larger review pills.
+- **Clean & Classic Wooden Sound Packs:** Studio-clean wooden chess sound effects (move, capture, castling, check, promotion, game end) alongside the preserved Classic Wood pack — switchable in Settings (including an independent **Capture sound: New vs. Old** override, volume slider, mute, and live test buttons).
+- **Multi-Level Persisted Variation Trees & PGN Round-Trip:** Explore unlimited sibling variations and nested subvariations directly on the board, promote or delete branches from the move tree context menu without altering the main line or cached Game Review, persist trees automatically in SQLite, and export/re-import full nested PGN `( ... )` variations (`Ctrl+S`).
 - **Review My Mistakes Flashcard Trainer (`Ctrl+M`):** Turn your own blunders, mistakes, and misses from analyzed games into interactive puzzles with hints, solutions, and score tracking.
 - **Performance & Opening Stats Dashboard (`Ctrl+T`):** Track your accuracy across **Opening / Middlegame / Endgame**, move quality breakdown, and top openings across all your analyzed games.
 - **Interactive Evaluation Bar & Graph:** Smooth evaluation bar, clickable evaluation graph with hover tooltips, and clickable category pills to jump directly to every Blunder, Miss, Great, or Brilliant move.
@@ -67,7 +67,7 @@ If you just want to use the app without touching code or Python:
    - Adjust wooden sound effects with the **volume and mute controls**.
 5. **Navigate, explore & train:**
    - Use `←` / `→` / `Home` / `End` (or click the evaluation graph or move table) to step through the game.
-   - Play moves off the main line directly on the board to explore **non-destructive variations** without losing your game or analysis, then click **Back to Main Line** anytime.
+   - Play moves off the main line (or inside existing side-lines) directly on the board to build **multi-level variation trees** without losing your game or analysis; right-click variation moves to promote or delete branches, click **Back to Main Line** anytime, and export full nested PGNs with `Ctrl+S`.
    - Open **Mistakes (`Ctrl+M`)** to practice flashcards built from your own blunders and mistakes, or **Stats (`Ctrl+T`)** to view accuracy by phase and top openings.
    - Click any classification pill (e.g. *Blunder*, *Miss*, *Great*, or *Brilliant*) to cycle through those moves.
    - **Right-click + drag** on the board to draw study arrows (automatically L-shaped for knights!). Hold `Ctrl` (blue), `Shift` (green), or `Alt` (red) for colors.
@@ -99,7 +99,6 @@ All thresholds live in [`foxy/review/criteria.py`](foxy/review/criteria.py) and 
 ## Known Limitations
 
 We prefer to be upfront about what Foxy does **not** do yet:
-- **Single-level variation exploration:** Playing off the main line opens a non-destructive side-line (preserving your main game and analysis), though nested multi-branch PGN variation trees are not yet persisted.
 - **Prebuilt binaries:** Ready-to-run releases are currently built for **Windows 10/11 (64-bit)**. Linux and macOS users can run from source with Python 3.12.
 - **Analysis only:** No "play vs bot" mode, and never intended for live games.
 
@@ -141,5 +140,5 @@ Contributions, bug reports, tactical test positions, and translations are very w
 
 ## Licenses
 
-- **Foxy Chess Analyzer (original source code & original assets):** Licensed under the **PolyForm Noncommercial License 1.0.0** — see [`LICENSE`](LICENSE). Completely free for personal, educational, and non-commercial use; **commercial use and resale are prohibited**.
-- **Third-party components:** Stockfish (GPLv3), python-chess (GPLv3), PySide6 (LGPLv3), requests (Apache-2.0), cburnett pieces (BSD/GPL/GFDL), and Lichess ECO openings (CC0) remain under their own respective licenses — see [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+- **Foxy Chess Analyzer (original source code & original assets):** Licensed under the **GNU General Public License v3.0 (GPLv3)** — see [`LICENSE`](LICENSE). Free and open-source software, fully compatible with Stockfish and `python-chess`.
+- **Third-party components:** Stockfish (GPLv3 + `Copying.txt`), python-chess (GPLv3), PySide6 (LGPLv3), requests (Apache-2.0), cburnett pieces (BSD/GPL/GFDL), and Lichess ECO openings (CC0) remain under their own respective licenses — see [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).

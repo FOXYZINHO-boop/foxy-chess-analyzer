@@ -27,6 +27,9 @@ _RESULT_I18N = {
 }
 
 
+_ORPHAN_THREADS: set[QThread] = set()
+
+
 class _FetchWorker(QThread):
     done = Signal(object)
     failed = Signal(str)
@@ -53,6 +56,7 @@ class ChessComDialog(QDialog):
         self._storage = storage
         self._client = ChessComClient(storage=storage)
         self._worker: Optional[_FetchWorker] = None
+        self._closing = False
         self._all_games: List[ChessComGame] = []
         self._filtered: List[ChessComGame] = []
         self.selected_game: Optional[ChessComGame] = None
@@ -171,14 +175,59 @@ class ChessComDialog(QDialog):
             self._load_archives(force=False)
 
     def _run_async(self, fn, on_done) -> None:
-        if self._worker is not None and self._worker.isRunning():
+        if self._closing or (self._worker is not None and self._worker.isRunning()):
             return
         self._set_busy(True)
         w = _FetchWorker(fn, self)
         self._worker = w
-        w.done.connect(lambda res: (self._set_busy(False), on_done(res)))
-        w.failed.connect(lambda msg: (self._set_busy(False), self.status_lbl.setText(msg)))
+
+        def _handle_done(res) -> None:
+            if self._closing:
+                return
+            self._set_busy(False)
+            on_done(res)
+
+        def _handle_failed(msg: str) -> None:
+            if self._closing:
+                return
+            self._set_busy(False)
+            self.status_lbl.setText(msg)
+
+        w.done.connect(_handle_done)
+        w.failed.connect(_handle_failed)
         w.start()
+
+    def _cleanup_worker(self) -> None:
+        self._closing = True
+        w = self._worker
+        self._worker = None
+        if w is None:
+            return
+        try:
+            w.done.disconnect()
+        except (RuntimeError, TypeError):
+            pass
+        try:
+            w.failed.disconnect()
+        except (RuntimeError, TypeError):
+            pass
+        if w.isRunning():
+            w.requestInterruption()
+            if not w.wait(100):
+                # Detach running network thread so QDialog destruction never aborts Qt
+                w.setParent(None)
+                _ORPHAN_THREADS.add(w)
+                w.finished.connect(lambda th=w: (_ORPHAN_THREADS.discard(th), th.deleteLater()))
+                return
+        w.deleteLater()
+
+    def done(self, result: int) -> None:
+        self._cleanup_worker()
+        super().done(result)
+
+    def closeEvent(self, e) -> None:
+        self._cleanup_worker()
+        super().closeEvent(e)
 
     def _set_busy(self, busy: bool) -> None:
         self.load_btn.setEnabled(not busy)

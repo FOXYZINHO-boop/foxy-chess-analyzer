@@ -30,11 +30,24 @@ def main() -> int:
     ico_path = ROOT / "assets" / "foxy.ico"
     _generate_ico(ico_path)
 
-    # Garante LICENSE GPLv3 na raiz (mesma licença do Stockfish e python-chess)
+    # Fail-fast GPLv3 compliance checks before packaging
     lic = ROOT / "LICENSE"
+    third_party = ROOT / "THIRD_PARTY_LICENSES.md"
     copying = next(eng_dir.rglob("Copying.txt"), None)
-    if not lic.exists() and copying and copying.exists():
-        shutil.copy2(copying, lic)
+
+    if not lic.is_file():
+        print("ERRO: Arquivo LICENSE (GNU GPLv3) não encontrado na raiz do projeto.")
+        return 1
+    lic_text = lic.read_text(encoding="utf-8", errors="replace")
+    if "GNU GENERAL PUBLIC LICENSE" not in lic_text or "Version 3" not in lic_text:
+        print("ERRO: LICENSE na raiz não contém o texto oficial da GNU General Public License Version 3 (GPLv3).")
+        return 1
+    if not third_party.is_file():
+        print("ERRO: Arquivo THIRD_PARTY_LICENSES.md não encontrado na raiz do projeto.")
+        return 1
+    if not copying or not copying.is_file():
+        print("ERRO: Copying.txt do Stockfish não encontrado em engine/windows/. Rode: python scripts/fetch_stockfish.py --force")
+        return 1
 
     cmd = [
         sys.executable, "-m", "PyInstaller",
@@ -46,6 +59,8 @@ def main() -> int:
         "--icon", str(ico_path),
         "--add-data", f"{ROOT / 'assets'};assets",
         "--add-data", f"{eng_dir};engine/windows",
+        "--add-data", f"{lic};.",
+        "--add-data", f"{third_party};.",
         "--exclude-module", "PySide6.QtWebEngineCore",
         "--exclude-module", "PySide6.QtWebEngineWidgets",
         "--exclude-module", "PySide6.QtWebEngineQuick",
@@ -63,7 +78,7 @@ def main() -> int:
         return res.returncode
 
     dist_dir = ROOT / "dist" / "FoxyChessAnalyzer"
-    for extra in (lic, copying, ROOT / "README.md", ROOT / "README.pt-BR.md", ROOT / "THIRD_PARTY_LICENSES.md"):
+    for extra in (lic, copying, ROOT / "README.md", ROOT / "README.pt-BR.md", third_party):
         if extra and extra.exists():
             shutil.copy2(extra, dist_dir / extra.name)
 

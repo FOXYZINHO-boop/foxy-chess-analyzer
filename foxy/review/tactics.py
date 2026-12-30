@@ -1,9 +1,10 @@
 """Detecção tática determinística via python-chess + análise da PV do Stockfish e explicações localizadas (sem Qt)."""
 from __future__ import annotations
+import hashlib
 from typing import List, Optional, Tuple
 import chess
 from .. import evalutil
-from ..engine import PositionAnalysis
+from ..engine import PVLine, PositionAnalysis
 from ..i18n import t
 from .criteria import BAD_CLASSES, MoveClass
 from .phase import GamePhase, detect_game_phase, king_zone_pressure
@@ -49,6 +50,40 @@ def _piece_name(pt: chess.PieceType) -> str:
 
 def _phase_in_label(phase: GamePhase) -> str:
     return t(f"tactics.phase_in.{phase.value}")
+
+
+def _variant_index(
+    board_before: chess.Board,
+    played_move: chess.Move,
+    count: int,
+    salt: str = "",
+) -> int:
+    """Índice determinístico em [0, count) derivado de (epd, uci, salt)."""
+    if count <= 1:
+        return 0
+    raw = f"{board_before.epd()}|{played_move.uci()}|{salt}".encode("utf-8")
+    digest = hashlib.sha256(raw).digest()
+    return int.from_bytes(digest[:4], "big") % count
+
+
+def _pick_t(
+    prefix: str,
+    count: int,
+    board_before: chess.Board,
+    played_move: chess.Move,
+    salt: str = "",
+    **kwargs,
+) -> str:
+    """Escolhe de forma determinística uma variante `<prefix>_v<idx>` no catálogo i18n."""
+    idx = _variant_index(board_before, played_move, count, salt=salt or prefix)
+    return t(f"{prefix}_v{idx}", **kwargs)
+
+
+def _line_wp_for_mover(line: Optional[PVLine], mover: chess.Color) -> Optional[float]:
+    if line is None:
+        return None
+    white_wp = evalutil.bar_fraction(line.cp, line.mate)
+    return white_wp if mover == chess.WHITE else (1.0 - white_wp)
 
 
 def _ray_squares_beyond(origin: int, through: int) -> List[int]:
@@ -218,7 +253,6 @@ def _detect_deflection_or_overload(
     # Só considera quando o oponente é pressionado (captura, xeque ou oferta em `to_square`)
     is_capture = before.is_capture(move)
     if not is_capture and not after.is_check():
-        # Oferta tática ativa na casa
         if static_exchange_eval(after, move.to_square) < 180:
             return None
 
@@ -230,7 +264,6 @@ def _detect_deflection_or_overload(
     else:
         ref_board = before
 
-    # Verifica o defensor mais natural (mais barato) que recapturaria em `to_square`
     def _cap_val(m: chess.Move) -> int:
         p = after.piece_at(m.from_square)
         return (PIECE_VAL[p.piece_type] or 10000) if p else 10000
@@ -302,7 +335,6 @@ def _detect_removing_defender(
     if after.is_check():
         return None
 
-    # Se o adversário pode recapturar em `move.to_square`, simula a recaptura mais barata primeiro
     recaps = [
         m for m in after.legal_moves
         if m.to_square == move.to_square and (m.promotion is None or m.promotion == chess.QUEEN)
@@ -329,11 +361,9 @@ def _detect_removing_defender(
             continue
         if move.to_square not in before.attackers(opp, vsq):
             continue
-        # Se a própria peça-alvo saiu da casa para recapturar, ela escapou
         cur_pc = check_board.piece_at(vsq)
         if cur_pc is None or cur_pc != vpc:
             continue
-        # Exige que exista atacante de `mover` (outro que não a peça que acabou de capturar)
         attackers_now = [asq for asq in check_board.attackers(mover, vsq) if asq != exclude_sq]
         if not attackers_now:
             continue
@@ -389,7 +419,6 @@ def _detect_trapped_enemy_piece(after: chess.Board, mover: chess.Color) -> Optio
             continue
         if not after.is_attacked_by(mover, sq):
             continue
-        # Só interessa se ficar parada perde material
         if not after.is_check():
             ref = after.copy(stack=False)
             ref.turn = mover
@@ -433,11 +462,20 @@ def _detect_zwischenzug(
     return None
 
 
-def _detect_hung_piece(before: chess.Board, after: chess.Board, mover: chess.Color) -> Optional[str]:
-    """Detecta com SEE corrigido se o lance deixou uma peça nossa (>= 300) pendurada ou perdendo material."""
+def _detect_hung_piece_info(
+    before: chess.Board,
+    after: chess.Board,
+    played_move: chess.Move,
+    mover: chess.Color,
+    best_move: Optional[chess.Move] = None,
+) -> Optional[Tuple[chess.PieceType, int, bool]]:
+    """Detecta com SEE corrigido a pior peça nossa (>= 300) deixada pendurada ou perdendo material.
+
+    Retorna `(piece_type, square, is_completely_undefended)` ou `None`.
+    """
     opp = not mover
-    worst: Tuple[int, Optional[chess.PieceType]] = (0, None)
-    cap_val = captured_value(before, after.peek()) if after.move_stack else 0
+    worst: Tuple[int, Optional[chess.PieceType], int, bool] = (0, None, -1, False)
+    cap_val = captured_value(before, played_move)
 
     for sq, pc in after.piece_map().items():
         if pc.color != mover or PIECE_VAL[pc.piece_type] < 300:
@@ -447,6 +485,7 @@ def _detect_hung_piece(before: chess.Board, after: chess.Board, mover: chess.Col
         if net_loss < 220:
             continue
         # Verifica se a peça já estava igualmente pendurada antes do lance
+        already_hung = False
         was_pc = before.piece_at(sq)
         if was_pc is not None and was_pc.color == mover and was_pc.piece_type == pc.piece_type:
             if not before.is_check() and before.is_attacked_by(opp, sq):
@@ -454,21 +493,117 @@ def _detect_hung_piece(before: chess.Board, after: chess.Board, mover: chess.Col
                 b_opp.turn = opp
                 b_opp.ep_square = None
                 if static_exchange_eval(b_opp, sq) >= see_after - 50:
+                    already_hung = True
+        if already_hung:
+            # Só acusa se o melhor lance realmente salvava/defendia a peça
+            if best_move is None or best_move not in before.legal_moves:
+                continue
+            after_best = before.copy(stack=False)
+            after_best.push(best_move)
+            best_pc = after_best.piece_at(sq)
+            if best_pc is not None and best_pc.color == mover and best_pc.piece_type == pc.piece_type:
+                if static_exchange_eval(after_best, sq) >= see_after - 150:
                     continue
-        if net_loss > worst[0]:
-            worst = (net_loss, pc.piece_type)
+            elif best_move.from_square == sq:
+                if static_exchange_eval(after_best, best_move.to_square) >= see_after - 150:
+                    continue
 
-    if worst[1] is not None:
-        return t("tactics.motif_hung", piece=_piece_name(worst[1]))
+        undefended = not after.is_attacked_by(mover, sq)
+        if net_loss > worst[0]:
+            worst = (net_loss, pc.piece_type, sq, undefended)
+
+    if worst[1] is not None and worst[2] >= 0:
+        return worst[1], worst[2], worst[3]
     return None
 
 
-def _detect_captured_hanging(before: chess.Board, move: chess.Move, mover: chess.Color) -> Optional[str]:
+def _format_hung_reason(piece_type: chess.PieceType, sq: int, undefended: bool) -> str:
+    key = "coach.hung_undefended" if undefended else "coach.hung_vulnerable"
+    return t(key, piece=_piece_name(piece_type), sq=chess.square_name(sq))
+
+
+def _detect_hung_piece(before: chess.Board, after: chess.Board, mover: chess.Color) -> Optional[str]:
+    """Compatibilidade: retorna texto descrevendo peça pendurada (com casa quando disponível)."""
+    if not after.move_stack:
+        return None
+    info = _detect_hung_piece_info(before, after, after.peek(), mover)
+    if info is None:
+        return None
+    return _format_hung_reason(info[0], info[1], info[2])
+
+
+def _detect_captured_hanging_info(
+    before: chess.Board,
+    move: chess.Move,
+    mover: chess.Color,
+) -> Optional[Tuple[chess.PieceType, int]]:
     opp = not mover
     cap = before.piece_at(move.to_square)
     if cap and cap.color == opp and PIECE_VAL[cap.piece_type] >= 300:
         if not before.is_attacked_by(opp, move.to_square):
-            return t("tactics.motif_cap_hanging", piece=_piece_name(cap.piece_type))
+            return cap.piece_type, move.to_square
+    return None
+
+
+def _detect_captured_hanging(before: chess.Board, move: chess.Move, mover: chess.Color) -> Optional[str]:
+    info = _detect_captured_hanging_info(before, move, mover)
+    if info is not None:
+        return t("tactics.motif_cap_hanging", piece=_piece_name(info[0]))
+    return None
+
+
+def _detect_king_safety_drop(
+    board_before: chess.Board,
+    after: chess.Board,
+    mover: chess.Color,
+    ref_pv: Tuple[chess.Move, ...] = (),
+    phase: Optional[GamePhase] = None,
+) -> Optional[str]:
+    """Detecta queda concreta na segurança do rei de `mover` usando `king_zone_pressure`."""
+    if phase == GamePhase.FINAL:
+        return None
+    kp_before = king_zone_pressure(board_before, mover)
+    kp_after = king_zone_pressure(after, mover)
+    if kp_after - kp_before >= 2 and kp_after >= 2:
+        return t("coach.king_safety_drop")
+    if ref_pv and ref_pv[0] in after.legal_moves:
+        after_ref = after.copy(stack=False)
+        after_ref.push(ref_pv[0])
+        kp_ref = king_zone_pressure(after_ref, mover)
+        if kp_ref - kp_before >= 2 and kp_ref >= 3:
+            return t("coach.king_safety_ref", ref_san=after.san(ref_pv[0]))
+    return None
+
+
+def _detect_allowed_passed_pawn(
+    board_before: chess.Board,
+    after: chess.Board,
+    mover: chess.Color,
+    ref_pv: Tuple[chess.Move, ...] = (),
+) -> Optional[str]:
+    """Detecta quando o lance permite promoção ou cria/libera um peão passado perigoso do adversário."""
+    opp = not mover
+    if ref_pv and ref_pv[0] in after.legal_moves:
+        rm = ref_pv[0]
+        if rm.promotion is not None:
+            return t("coach.allowed_passed_ref", ref_san=after.san(rm))
+        b_ref = after.copy(stack=False)
+        b_ref.push(rm)
+        rp = b_ref.piece_at(rm.to_square)
+        if rp is not None and rp.color == opp and rp.piece_type == chess.PAWN:
+            rank = chess.square_rank(rm.to_square)
+            dist = (7 - rank) if opp == chess.WHITE else rank
+            if dist <= 1 and _is_passed_pawn(b_ref, rm.to_square, opp):
+                return t("coach.allowed_passed_ref", ref_san=after.san(rm))
+
+    for sq in after.pieces(chess.PAWN, opp):
+        rank = chess.square_rank(sq)
+        dist = (7 - rank) if opp == chess.WHITE else rank
+        if dist <= 2 and _is_passed_pawn(after, sq, opp):
+            was_pawn = board_before.piece_at(sq)
+            if was_pawn is not None and was_pawn.color == opp and was_pawn.piece_type == chess.PAWN:
+                if not _is_passed_pawn(board_before, sq, opp):
+                    return t("coach.allowed_passed_pawn", sq=chess.square_name(sq))
     return None
 
 
@@ -572,6 +707,11 @@ def _inspect_pv_motif(
             motif = detect_move_motif(b, m, include_hanging_capture=False)
             if motif:
                 return san, motif
+            b_next = b.copy(stack=False)
+            b_next.push(m)
+            trapped = _detect_trapped_enemy_piece(b_next, target_color)
+            if trapped:
+                return san, trapped
         b.push(m)
     return None
 
@@ -581,6 +721,94 @@ def _format_pv(board: chess.Board, pv: Tuple[chess.Move, ...]) -> str:
         return board.variation_san(list(pv))
     except ValueError:
         return " ".join(m.uci() for m in pv)
+
+
+def _describe_best_reason(
+    board_before: chess.Board,
+    best_move: Optional[chess.Move],
+    best_san: str,
+    best_line: Optional[PVLine],
+    mover: chess.Color,
+    phase: GamePhase,
+) -> Optional[str]:
+    """Descreve concretamente o que `best_move` alcança (somente fatos verificados)."""
+    if not best_move or not best_san or best_move not in board_before.legal_moves:
+        return None
+    cap_info = _detect_captured_hanging_info(board_before, best_move, mover)
+    if cap_info is not None:
+        motif = t("coach.cap_hanging_sq", piece=_piece_name(cap_info[0]), sq=chess.square_name(cap_info[1]))
+        return t("coach.reason_misses_motif", best=best_san, motif=motif)
+    best_motif = detect_move_motif(board_before, best_move, phase=phase, include_hanging_capture=False)
+    if best_motif:
+        return t("coach.reason_misses_motif", best=best_san, motif=best_motif)
+    if best_line and best_line.pv:
+        pv_best_motif = _inspect_pv_motif(board_before, best_line.pv, mover, max_plies=4)
+        if pv_best_motif:
+            return t(
+                "coach.reason_misses_pv_motif",
+                best=best_san,
+                pv_san=pv_best_motif[0],
+                motif=pv_best_motif[1],
+            )
+        if _pv_material_delta(board_before, best_line.pv, mover, max_plies=6) >= 250:
+            return t("coach.reason_misses_mat_gain", best=best_san)
+    return None
+
+
+def _append_best_followup(
+    base: str,
+    board_before: chess.Board,
+    played_move: chess.Move,
+    best_move: Optional[chess.Move],
+    best_san: str,
+    best_line: Optional[PVLine],
+    after_line: Optional[PVLine],
+    mover: chess.Color,
+    phase: GamePhase,
+    flips_game: bool = False,
+    best_already_named: bool = False,
+) -> str:
+    """Adiciona uma 2ª frase curta comparando com `best_san` / PV quando agrega valor."""
+    if not best_move or not best_san or best_move == played_move:
+        return base
+
+    if best_already_named:
+        return base
+
+    # Se o melhor lance tem um motivo tático claro (ex.: captura peça solta ou golpe), destaca brevemente
+    if best_move in board_before.legal_moves:
+        cap_info = _detect_captured_hanging_info(board_before, best_move, mover)
+        if cap_info is not None:
+            motif = t("coach.cap_hanging_sq", piece=_piece_name(cap_info[0]), sq=chess.square_name(cap_info[1]))
+            return _pick_t(
+                "coach.better_was_motif", 3, board_before, played_move,
+                base=base, best=best_san, motif=motif,
+            )
+        b_motif = detect_move_motif(board_before, best_move, phase=phase, include_hanging_capture=False)
+        if b_motif:
+            return _pick_t(
+                "coach.better_was_motif", 3, board_before, played_move,
+                base=base, best=best_san, motif=b_motif,
+            )
+
+    if flips_game:
+        return _pick_t(
+            "coach.better_keeps_win", 3, board_before, played_move,
+            base=base, best=best_san,
+        )
+
+    if best_line and best_line.pv and len(best_line.pv) >= 3:
+        pv_txt = _format_pv(board_before, best_line.pv[:4])
+        if pv_txt and pv_txt != best_san:
+            return _pick_t(
+                "coach.better_was_pv", 3, board_before, played_move,
+                base=base, pv=pv_txt,
+            )
+
+    return _pick_t(
+        "coach.better_was_simple", 3, board_before, played_move,
+        base=base, best=best_san,
+    )
 
 
 def explain_move(
@@ -597,8 +825,9 @@ def explain_move(
     is_only_move: bool = False,
     wp_second: Optional[float] = None,
     wp_after: Optional[float] = None,
+    wp_before: Optional[float] = None,
 ) -> str:
-    """Gera explicação tática honesta no idioma ativo (somente fatos confirmados no tabuleiro/PV)."""
+    """Gera explicação tática natural e honesta no idioma ativo (100% offline e determinística)."""
     mover = board_before.turn
     opp = not mover
     played_san = board_before.san(played_move)
@@ -612,11 +841,14 @@ def explain_move(
     cur_phase = phase if phase is not None else detect_game_phase(board_before, ply=board_before.ply())
     phase_in = _phase_in_label(cur_phase)
 
+    eff_wp_before = wp_before if wp_before is not None else _line_wp_for_mover(best_line, mover)
+    eff_wp_after = wp_after if wp_after is not None else _line_wp_for_mover(after_line, mover)
+
     if move_class == MoveClass.LIVRO:
-        return t("tactics.expl_book")
+        return _pick_t("coach.book", 3, board_before, played_move, san=played_san)
 
     if after.is_checkmate():
-        return t("tactics.expl_checkmate", san=played_san)
+        return _pick_t("coach.checkmate", 3, board_before, played_move, san=played_san)
 
     sign = 1 if mover == chess.WHITE else -1
     mate_before = (best_line.mate * sign) if (best_line and best_line.mate is not None) else None
@@ -624,69 +856,201 @@ def explain_move(
 
     # ---- Classes negativas (Imprecisão, Erro, Perdido, Erro grave) ----
     if move_class in BAD_CLASSES:
-        reasons: List[str] = []
-        if mate_after is not None and mate_after < 0 and (mate_before is None or mate_before > 0):
-            reasons.append(t("tactics.reason_allows_mate", moves=_moves_txt(mate_after)))
-        elif mate_before is not None and mate_before > 0 and (mate_after is None or mate_after <= 0):
-            reasons.append(t("tactics.reason_misses_mate", moves=_moves_txt(mate_before), best=best_san))
+        allows_mate = mate_after is not None and mate_after < 0 and (mate_before is None or mate_before > 0)
+        misses_mate = mate_before is not None and mate_before > 0 and (mate_after is None or mate_after <= 0)
 
-        hung = _detect_hung_piece(board_before, after, mover)
-        if hung:
-            reasons.append(hung)
+        # 1) Permite mate forçado
+        if allows_mate and mate_after is not None:
+            mv_txt = _moves_txt(mate_after)
+            if best_move and best_san and best_move != played_move:
+                return _pick_t(
+                    "coach.allows_mate_best", 3, board_before, played_move,
+                    san=played_san, moves=mv_txt, best=best_san,
+                )
+            return _pick_t(
+                "coach.allows_mate", 3, board_before, played_move,
+                san=played_san, moves=mv_txt,
+            )
 
-        # Inspeciona a refutação do adversário na PV após o lance jogado
-        if after_line and after_line.pv:
-            ref_pv = after_line.pv
-            if not reasons:
-                ref_motif = _inspect_pv_motif(after, ref_pv, opp, max_plies=3)
-                if ref_motif:
-                    reasons.append(t("tactics.reason_allows_motif", ref_san=ref_motif[0], motif=ref_motif[1]))
-            if not reasons:
+        # 2) Desperdiça mate forçado
+        if misses_mate and mate_before is not None:
+            mv_txt = _moves_txt(mate_before)
+            if best_move and best_san and best_move != played_move:
+                return _pick_t(
+                    "coach.misses_mate", 3, board_before, played_move,
+                    san=played_san, moves=mv_txt, best=best_san,
+                )
+            return _pick_t(
+                "coach.misses_mate_nobest", 3, board_before, played_move,
+                san=played_san, moves=mv_txt,
+            )
+
+        # Contextos práticos de jogo
+        still_winning = (
+            move_class in (MoveClass.IMPRECISAO, MoveClass.ERRO)
+            and eff_wp_after is not None
+            and eff_wp_after >= 0.78
+        )
+        flips_game = (
+            move_class in (MoveClass.ERRO_GRAVE, MoveClass.ERRO)
+            and eff_wp_before is not None
+            and eff_wp_after is not None
+            and eff_wp_before >= 0.62
+            and eff_wp_after <= 0.38
+        )
+
+        # Diagnósticos concretos confirmados
+        hung_info = _detect_hung_piece_info(board_before, after, played_move, mover, best_move=best_move)
+        hung_txt = _format_hung_reason(hung_info[0], hung_info[1], hung_info[2]) if hung_info else None
+
+        ref_pv = after_line.pv if (after_line and after_line.pv) else ()
+        ref_reason: Optional[str] = None
+        if ref_pv:
+            ref_motif = _inspect_pv_motif(after, ref_pv, opp, max_plies=3)
+            if ref_motif:
+                ref_reason = t("coach.reason_allows_motif", ref_san=ref_motif[0], motif=ref_motif[1])
+            else:
                 delta_after = _pv_material_delta(after, ref_pv, mover, max_plies=6)
                 if delta_after <= -250:
                     ref_short = _format_pv(after, ref_pv[:4])
-                    reasons.append(t("tactics.reason_allows_mat_loss", pv=ref_short))
+                    ref_reason = t("coach.reason_allows_mat_loss", pv=ref_short)
 
-        # Para "Perdido" ou quando ainda sem razão concreta, checa o golpe perdido em `best_move` / PV
-        if (move_class == MoveClass.PERDIDO or not reasons) and best_move and best_move != played_move:
-            best_motif = detect_move_motif(board_before, best_move, phase=cur_phase)
-            if best_motif:
-                reasons.append(t("tactics.reason_misses_motif", best=best_san, motif=best_motif))
-            elif best_line and best_line.pv:
-                pv_best_motif = _inspect_pv_motif(board_before, best_line.pv, mover, max_plies=4)
-                if pv_best_motif:
-                    reasons.append(
-                        t(
-                            "tactics.reason_misses_pv_motif",
-                            best=best_san,
-                            pv_san=pv_best_motif[0],
-                            motif=pv_best_motif[1],
-                        )
-                    )
-                elif _pv_material_delta(board_before, best_line.pv, mover, max_plies=6) >= 250:
-                    reasons.append(t("tactics.reason_misses_mat_gain", best=best_san))
+        king_reason = _detect_king_safety_drop(board_before, after, mover, ref_pv=ref_pv, phase=cur_phase)
+        passed_reason = _detect_allowed_passed_pawn(board_before, after, mover, ref_pv=ref_pv)
 
-        if reasons:
-            base = t("tactics.bad_reasons", san=played_san, reasons="; ".join(reasons[:2]))
-        else:
-            if move_class == MoveClass.PERDIDO:
-                base = t("tactics.bad_missed_adv", san=played_san, phase_in=phase_in)
+        best_reason = (
+            _describe_best_reason(board_before, best_move, best_san, best_line, mover, cur_phase)
+            if (best_move and best_move != played_move)
+            else None
+        )
+
+        # 3) Imprecisão / Erro quando AINDA está vencendo com folga (wp_after >= 0.78)
+        if still_winning:
+            concrete_still = hung_txt or ref_reason or king_reason or passed_reason
+            if concrete_still and best_move and best_san and best_move != played_move:
+                return _pick_t(
+                    "coach.inacc_winning_reason", 3, board_before, played_move,
+                    san=played_san, reason=concrete_still, best=best_san,
+                )
+            if best_move and best_san and best_move != played_move:
+                return _pick_t(
+                    "coach.inacc_winning", 3, board_before, played_move,
+                    san=played_san, best=best_san,
+                )
+            return _pick_t(
+                "coach.inacc_winning_nobest", 3, board_before, played_move,
+                san=played_san,
+            )
+
+        # 4) Peça pendurada com nome e casa (prioridade máxima em erros/blunders)
+        if hung_txt is not None:
+            if flips_game:
+                base = _pick_t(
+                    "coach.flip_hung", 3, board_before, played_move,
+                    san=played_san, hung=hung_txt,
+                )
             else:
-                base = t("tactics.bad_worsens", san=played_san, phase_in=phase_in)
+                base = _pick_t(
+                    "coach.blunder_hung", 3, board_before, played_move,
+                    san=played_san, hung=hung_txt,
+                )
+            return _append_best_followup(
+                base, board_before, played_move, best_move, best_san,
+                best_line, after_line, mover, cur_phase, flips_game=flips_game,
+            )
 
-        if best_line and best_move and best_move != played_move:
-            pv_txt = _format_pv(board_before, best_line.pv[:5])
-            sc_before = evalutil.format_score(best_line.cp, best_line.mate)
-            sc_after = evalutil.format_score(after_line.cp, after_line.mate) if after_line else "?"
-            return t("tactics.bad_better", base=base, pv=pv_txt, before=sc_before, after=sc_after)
-        return base
+        # Seleciona a principal razão tática/posicional concreta (sem inventar!)
+        if move_class == MoveClass.PERDIDO:
+            primary_reason = best_reason or ref_reason or king_reason or passed_reason
+            reason_names_best = bool(best_reason and primary_reason == best_reason)
+        else:
+            primary_reason = ref_reason or king_reason or passed_reason or best_reason
+            reason_names_best = bool(best_reason and primary_reason == best_reason)
+
+        # 5) Erro / Erro grave que VIRA a partida (wp_before >= 0.62 -> wp_after <= 0.38)
+        if flips_game:
+            if primary_reason:
+                base = _pick_t(
+                    "coach.flip_reason", 3, board_before, played_move,
+                    san=played_san, reason=primary_reason,
+                )
+            else:
+                base = _pick_t(
+                    "coach.flip_eval", 3, board_before, played_move,
+                    san=played_san,
+                )
+            return _append_best_followup(
+                base, board_before, played_move, best_move, best_san,
+                best_line, after_line, mover, cur_phase,
+                flips_game=True, best_already_named=reason_names_best,
+            )
+
+        # 6) Oportunidade perdida (Perdido ×)
+        if move_class == MoveClass.PERDIDO:
+            if primary_reason:
+                base = _pick_t(
+                    "coach.miss_reason", 3, board_before, played_move,
+                    san=played_san, reason=primary_reason,
+                )
+                return _append_best_followup(
+                    base, board_before, played_move, best_move, best_san,
+                    best_line, after_line, mover, cur_phase,
+                    best_already_named=reason_names_best,
+                )
+            base = _pick_t(
+                "coach.miss_eval", 3, board_before, played_move,
+                san=played_san, phase_in=phase_in,
+            )
+            return _append_best_followup(
+                base, board_before, played_move, best_move, best_san,
+                best_line, after_line, mover, cur_phase,
+            )
+
+        # 7) Demais Imprecisões / Erros / Erros graves com razão concreta
+        if primary_reason:
+            if move_class == MoveClass.ERRO_GRAVE:
+                prefix = "coach.blunder_reason"
+            elif move_class == MoveClass.ERRO:
+                prefix = "coach.mistake_reason"
+            else:
+                prefix = "coach.inaccuracy_reason"
+            base = _pick_t(
+                prefix, 3, board_before, played_move,
+                san=played_san, reason=primary_reason,
+            )
+            return _append_best_followup(
+                base, board_before, played_move, best_move, best_san,
+                best_line, after_line, mover, cur_phase,
+                best_already_named=reason_names_best,
+            )
+
+        # 8) Fallback honesto: sem motivo tático confirmado -> explica apenas a queda e a melhor linha
+        if move_class == MoveClass.ERRO_GRAVE:
+            prefix = "coach.blunder_eval"
+        elif move_class == MoveClass.ERRO:
+            prefix = "coach.mistake_eval"
+        else:
+            prefix = "coach.inaccuracy_eval"
+        base = _pick_t(
+            prefix, 3, board_before, played_move,
+            san=played_san, phase_in=phase_in,
+        )
+        return _append_best_followup(
+            base, board_before, played_move, best_move, best_san,
+            best_line, after_line, mover, cur_phase,
+        )
 
     # ---- Classes positivas ----
+    cap_hang_info = _detect_captured_hanging_info(board_before, played_move, mover)
     motif = detect_move_motif(
         board_before, played_move, phase=cur_phase,
         prev_move=prev_move, prev_captured_val=prev_captured_val,
+        include_hanging_capture=False,
     )
+    if motif is None and cap_hang_info is not None:
+        motif = t("coach.cap_hanging_sq", piece=_piece_name(cap_hang_info[0]), sq=chess.square_name(cap_hang_info[1]))
 
+    # Brilhante (!!) com sacrifício genuíno
     if move_class == MoveClass.BRILHANTE and (sacrificed or (sacrifice_info and sacrifice_info.is_genuine)):
         sinfo = sacrifice_info
         piece_txt = (
@@ -694,13 +1058,6 @@ def explain_move(
             if (sinfo and sinfo.sacrificed_piece)
             else t("tactics.sac_material")
         )
-        if sinfo and sinfo.kind == "qualidade":
-            intro = t("tactics.sac_exchange", san=played_san)
-        elif sinfo and sinfo.kind == "passivo":
-            intro = t("tactics.sac_passive", san=played_san, piece=piece_txt)
-        else:
-            intro = t("tactics.sac_piece", san=played_san, piece=piece_txt)
-
         comp = sinfo.pv_compensation if sinfo else ""
         if mate_after is not None and mate_after > 0:
             detail = t("tactics.sac_detail_mate", moves=_moves_txt(mate_after))
@@ -722,49 +1079,149 @@ def explain_move(
             include_hanging_capture=False,
         )
         extra = t("tactics.sac_extra", motif=tactical_motif) if (not skip_extra and tactical_motif) else ""
-        return f"{intro}{detail}{extra}."
+
+        if sinfo and sinfo.kind == "qualidade":
+            return _pick_t(
+                "coach.brilliant_exchange", 3, board_before, played_move,
+                san=played_san, detail=detail, extra=extra,
+            )
+        if sinfo and sinfo.kind == "passivo":
+            return _pick_t(
+                "coach.brilliant_passive", 3, board_before, played_move,
+                san=played_san, piece=piece_txt, detail=detail, extra=extra,
+            )
+        return _pick_t(
+            "coach.brilliant_piece", 3, board_before, played_move,
+            san=played_san, piece=piece_txt, detail=detail, extra=extra,
+        )
+
+    # Ótimo (!) — lance único / crítico
+    only_saves_draw = (
+        is_only_move
+        and wp_second is not None
+        and wp_second <= 0.30
+        and eff_wp_after is not None
+        and 0.42 <= eff_wp_after <= 0.58
+    )
+    only_keeps_win = (
+        is_only_move
+        and eff_wp_after is not None
+        and eff_wp_after >= 0.68
+    )
 
     if move_class == MoveClass.OTIMO:
-        defensive = wp_second is not None and wp_second <= 0.35 and (wp_after is None or wp_after < 0.62)
+        defensive = wp_second is not None and wp_second <= 0.35 and (eff_wp_after is None or eff_wp_after < 0.62)
         if mate_after is not None and mate_after > 0:
-            return t("tactics.great_mate", san=played_san, moves=_moves_txt(mate_after))
+            return _pick_t(
+                "coach.great_mate", 3, board_before, played_move,
+                san=played_san, moves=_moves_txt(mate_after),
+            )
+        if only_saves_draw:
+            if motif:
+                return _pick_t(
+                    "coach.great_draw_motif", 3, board_before, played_move,
+                    san=played_san, motif=motif,
+                )
+            return _pick_t("coach.great_draw", 3, board_before, played_move, san=played_san)
+        if only_keeps_win:
+            if motif:
+                return _pick_t(
+                    "coach.great_win_motif", 3, board_before, played_move,
+                    san=played_san, motif=motif,
+                )
+            if after_line and after_line.pv:
+                pv_m = _inspect_pv_motif(after, after_line.pv, mover, max_plies=4)
+                if pv_m:
+                    return _pick_t(
+                        "coach.great_pv_motif", 3, board_before, played_move,
+                        san=played_san, pv_san=pv_m[0], motif=pv_m[1],
+                    )
+            return _pick_t("coach.great_win", 3, board_before, played_move, san=played_san)
         if motif:
-            prefix = t("tactics.great_def_prefix") if defensive else t("tactics.great_atk_prefix")
-            return t("tactics.great_motif", prefix=prefix, san=played_san, motif=motif)
+            prefix = "coach.great_def_motif" if defensive else "coach.great_atk_motif"
+            return _pick_t(prefix, 3, board_before, played_move, san=played_san, motif=motif)
         if after_line and after_line.pv:
             pv_m = _inspect_pv_motif(after, after_line.pv, mover, max_plies=4)
             if pv_m:
-                return t("tactics.great_pv_motif", san=played_san, pv_san=pv_m[0], motif=pv_m[1])
+                return _pick_t(
+                    "coach.great_pv_motif", 3, board_before, played_move,
+                    san=played_san, pv_san=pv_m[0], motif=pv_m[1],
+                )
             if _pv_material_delta(board_before, (played_move,) + after_line.pv, mover, max_plies=6) >= 250:
-                return t("tactics.great_pv_mat", san=played_san)
+                return _pick_t("coach.great_pv_mat", 3, board_before, played_move, san=played_san)
         if defensive:
-            return t("tactics.great_def_save", phase_in=phase_in, san=played_san)
-        return t("tactics.great_keep_adv", phase_in=phase_in, san=played_san)
+            return _pick_t(
+                "coach.great_def_save", 3, board_before, played_move,
+                phase_in=phase_in, san=played_san,
+            )
+        return _pick_t(
+            "coach.great_keep_adv", 3, board_before, played_move,
+            phase_in=phase_in, san=played_san,
+        )
+
+    # Lance único que salva empate mesmo se classificado como Melhor
+    if only_saves_draw and move_class == MoveClass.MELHOR:
+        if motif:
+            return _pick_t(
+                "coach.great_draw_motif", 3, board_before, played_move,
+                san=played_san, motif=motif,
+            )
+        return _pick_t("coach.great_draw", 3, board_before, played_move, san=played_san)
 
     if mate_after is not None and mate_after > 0:
-        return t("tactics.keeps_mate", san=played_san, moves=_moves_txt(mate_after))
+        return _pick_t(
+            "coach.keeps_mate", 3, board_before, played_move,
+            san=played_san, moves=_moves_txt(mate_after),
+        )
 
     if motif:
-        return t("tactics.san_motif", san=played_san, motif=motif)
+        if move_class == MoveClass.MELHOR:
+            return _pick_t("coach.best_motif", 3, board_before, played_move, san=played_san, motif=motif)
+        if move_class == MoveClass.EXCELENTE:
+            return _pick_t("coach.excellent_motif", 3, board_before, played_move, san=played_san, motif=motif)
+        return _pick_t("coach.good_motif", 3, board_before, played_move, san=played_san, motif=motif)
 
     trapped = _detect_trapped_enemy_piece(after, mover)
     if trapped and move_class in (MoveClass.MELHOR, MoveClass.EXCELENTE):
-        return t("tactics.san_motif", san=played_san, motif=trapped)
+        prefix = "coach.best_motif" if move_class == MoveClass.MELHOR else "coach.excellent_motif"
+        return _pick_t(prefix, 3, board_before, played_move, san=played_san, motif=trapped)
 
     if after_line and after_line.pv:
         pv_m = _inspect_pv_motif(after, after_line.pv, mover, max_plies=3)
         if pv_m and move_class in (MoveClass.MELHOR, MoveClass.EXCELENTE):
-            return t("tactics.prepares_pv", san=played_san, pv_san=pv_m[0], motif=pv_m[1])
-        if _pv_material_delta(board_before, (played_move,) + after_line.pv, mover, max_plies=5) >= 250 and move_class == MoveClass.MELHOR:
-            return t("tactics.follows_pv_mat", san=played_san)
+            return _pick_t(
+                "coach.best_pv_motif", 3, board_before, played_move,
+                san=played_san, pv_san=pv_m[0], motif=pv_m[1],
+            )
+        if (
+            move_class == MoveClass.MELHOR
+            and _pv_material_delta(board_before, (played_move,) + after_line.pv, mover, max_plies=5) >= 250
+        ):
+            return _pick_t("coach.best_pv_mat", 3, board_before, played_move, san=played_san)
 
-    if best_line and best_move == played_move:
+    if move_class == MoveClass.MELHOR or (best_line and best_move == played_move):
         if cur_phase == GamePhase.FINAL:
-            return t("tactics.best_endgame")
-        return t("tactics.best_main")
+            return _pick_t("coach.best_endgame", 3, board_before, played_move, san=played_san)
+        return _pick_t("coach.best", 3, board_before, played_move, san=played_san)
 
-    if best_line and best_move and best_move != played_move:
-        sc_before = evalutil.format_score(best_line.cp, best_line.mate)
-        sc_after = evalutil.format_score(after_line.cp, after_line.mate) if after_line else "?"
-        return t("tactics.solid_alt", phase_in=phase_in, before=sc_before, after=sc_after, best=best_san)
-    return t("tactics.solid_eval", phase_in=phase_in)
+    if move_class == MoveClass.EXCELENTE:
+        if best_move and best_san and best_move != played_move:
+            return _pick_t(
+                "coach.excellent_alt", 3, board_before, played_move,
+                san=played_san, best=best_san,
+            )
+        return _pick_t(
+            "coach.excellent", 3, board_before, played_move,
+            san=played_san, phase_in=phase_in,
+        )
+
+    # Bom (Good)
+    if best_move and best_san and best_move != played_move:
+        return _pick_t(
+            "coach.good_alt", 3, board_before, played_move,
+            san=played_san, best=best_san,
+        )
+    return _pick_t(
+        "coach.good", 3, board_before, played_move,
+        san=played_san, phase_in=phase_in,
+    )

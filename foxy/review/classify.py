@@ -525,6 +525,7 @@ def review_game(
             is_only_move=only,
             wp_second=wp_second,
             wp_after=wp_a,
+            wp_before=wp_b,
         )
         themes = detect_move_themes(
             b_before,

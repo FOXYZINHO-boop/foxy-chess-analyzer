@@ -5,7 +5,7 @@ Thank you for your interest in contributing to **Foxy Chess Analyzer**! Whether 
 ## Ways to Contribute
 - **Report bugs or weird move classifications:** Open an Issue with the game PGN, move number, expected class, and what Foxy reported.
 - **Improve the move classifier (`foxy/review/`):** Add tactical motifs, refine sacrifice edge cases, or contribute real test positions to `tests/test_review.py`.
-- **UI & Translations:** Help localize the interface (e.g. English UI alongside `pt-BR`) or polish UX.
+- **UI & Translations:** Help improve or expand the 6 built-in languages (`en`, `pt`, `es`, `ru`, `zh`, `ar`, including RTL layout) or polish UX.
 - **Linux / macOS packaging:** Help test and automate builds on other platforms.
 
 ## Architecture Rules
@@ -30,3 +30,6 @@ python -m pytest -q tests
 1. Fork the repository and create a focused branch (`fix/...` or `feat/...`).
 2. Make sure `pytest -q tests` passes cleanly.
 3. Open a Pull Request describing what changed and why.
+
+## License
+Foxy Chess Analyzer is licensed under the **GNU General Public License v3.0 (GPLv3)** — see [`LICENSE`](LICENSE). By submitting a contribution, you agree that your work will be licensed under the same GNU GPLv3 terms.

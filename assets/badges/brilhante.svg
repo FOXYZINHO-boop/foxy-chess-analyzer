@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#27c5be"/>
+      <stop offset="55%" stop-color="#1baca6"/>
+      <stop offset="100%" stop-color="#128984"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#ffffff" stop-opacity="0.0"/>
+    </linearGradient>
+  </defs>
+  <!-- Outer dark rim for contrast on both dark UI and light/dark board squares -->
+  <circle cx="32" cy="33" r="29.2" fill="#080c12" fill-opacity="0.32"/>
+  <circle cx="32" cy="32" r="29" fill="url(#bg)" stroke="#0b1018" stroke-opacity="0.45" stroke-width="2"/>
+  <circle cx="32" cy="32" r="27" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.6"/>
+  <path d="M 8 28 A 25 25 0 0 1 56 28 A 29 19 0 0 1 8 28 Z" fill="url(#sheen)"/>
+  <!-- Subtle shadow behind glyph -->
+  <g transform="translate(0,1.4)" fill="#092927" fill-opacity="0.28">
+    <path d="M 19.3 18.2 C 19.3 15.6 21.1 14 23.5 14 C 25.9 14 27.7 15.6 27.7 18.2 L 26.6 35.6 C 26.5 37.6 25.2 38.8 23.5 38.8 C 21.8 38.8 20.5 37.6 20.4 35.6 Z"/>
+    <circle cx="23.5" cy="46.5" r="4.3"/>
+    <path d="M 36.3 18.2 C 36.3 15.6 38.1 14 40.5 14 C 42.9 14 44.7 15.6 44.7 18.2 L 43.6 35.6 C 43.5 37.6 42.2 38.8 40.5 38.8 C 38.8 38.8 37.5 37.6 37.4 35.6 Z"/>
+    <circle cx="40.5" cy="46.5" r="4.3"/>
+  </g>
+  <!-- Crisp dual exclamation marks (!!) -->
+  <g fill="#ffffff">
+    <path d="M 19.3 18.2 C 19.3 15.6 21.1 14 23.5 14 C 25.9 14 27.7 15.6 27.7 18.2 L 26.6 35.6 C 26.5 37.6 25.2 38.8 23.5 38.8 C 21.8 38.8 20.5 37.6 20.4 35.6 Z"/>
+    <circle cx="23.5" cy="46.5" r="4.3"/>
+    <path d="M 36.3 18.2 C 36.3 15.6 38.1 14 40.5 14 C 42.9 14 44.7 15.6 44.7 18.2 L 43.6 35.6 C 43.5 37.6 42.2 38.8 40.5 38.8 C 38.8 38.8 37.5 37.6 37.4 35.6 Z"/>
+    <circle cx="40.5" cy="46.5" r="4.3"/>
+  </g>
+</svg>

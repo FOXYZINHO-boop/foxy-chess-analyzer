@@ -36,6 +36,7 @@
   "menu.help": "&Справка",
   "menu.help.guide": "Краткое руководство…",
   "menu.help.shortcuts": "Горячие клавиши и советы…",
+  "menu.help.about": "О программе…",
 
   "toolbar.title": "Быстрые действия",
   "toolbar.paste_pgn": "Вставить PGN",
@@ -107,6 +108,7 @@
   "engine.job_failed_status": "Ошибка анализа партии",
   "engine.loaded_db_fmt": "Загружено из базы ({count} позиций · глуб. {depth} · {engine})",
   "engine.loaded_db_status": "Разбор загружен из локальной базы (без повторного запуска Stockfish)",
+  "engine.save_db_err": "Предупреждение: не удалось сохранить разбор партии в локальную базу данных.",
 
   "board.accessible_name": "Шахматная доска",
   "board.tooltip": "Нажмите или перетащите фигуры для проверки вариантов; правая кнопка мыши и перетаскивание — стрелки.",
@@ -168,6 +170,7 @@
   "pgn.choose_prompt_fmt": "Партий: {count}:",
   "pgn.open_title": "Открыть PGN",
   "pgn.open_filter": "PGN (*.pgn);;Все файлы (*)",
+  "pgn.open_err_title": "Ошибка открытия PGN",
   "pgn.export_title": "Экспорт PGN с аннотациями",
   "pgn.export_default_name": "reviewed_game.pgn",
   "pgn.export_filter": "PGN (*.pgn)",
@@ -229,6 +232,15 @@
   "settings.sound_enable": "Включить звуки хода, взятия, рокировки, шаха, превращения и конца партии",
   "settings.sound_volume": "Громкость:",
   "settings.sound_mute": "Без звука",
+  "settings.sound_pack": "Набор звуков:",
+  "settings.sound_pack_clean": "Чистое дерево (Новый)",
+  "settings.sound_pack_classic": "Классическое дерево (Старый)",
+  "settings.capture_sound": "Звук взятия:",
+  "settings.capture_sound_default": "Как в наборе",
+  "settings.capture_sound_clean": "Новый (Чистый)",
+  "settings.capture_sound_classic": "Старый (Классический)",
+  "settings.sound_test": "Проверить",
+  "settings.sound_test_capture": "Проверить взятие",
 
   "chesscom.title": "Импорт партий с Chess.com",
   "chesscom.user": "Игрок:",
@@ -433,7 +445,26 @@
 
   "variation.banner_fmt": "Просмотр варианта с хода {move} — главная линия сохранена",
   "variation.return_btn": "Вернуться к главной линии",
-  "variation.return_tip": "Вернуться к исходной линии партии без потери анализа",
+  "variation.return_tip": "Вернуться к исходной линии партии без удаления вариантов",
+  "variation.ctx_promote": "Поднять вариант",
+  "variation.ctx_delete": "Удалить вариант",
+  "variation.ctx_truncate": "Обрезать отсюда",
+  "variation.empty_hint": "Сделайте ходы на доске или загрузите PGN, чтобы увидеть дерево ходов.",
+  "variation.save_err_fmt": "Предупреждение: не удалось сохранить варианты ({err}).",
+
+  "about.title": "О программе Foxy Chess Analyzer",
+  "about.version_fmt": "v{version}",
+  "about.subtitle": "Свободный анализатор шахматных партий с открытым исходным кодом на базе Stockfish.",
+  "about.copyright": "Copyright © 2026 FOXYZINHO-boop и участники Foxy Chess Analyzer.",
+  "about.repo_label": "Исходный код:",
+  "about.license_title": "ЛИЦЕНЗИЯ",
+  "about.license_name": "GNU GPLv3",
+  "about.license_summary": "Эта программа является свободным ПО и распространяется под лицензией GNU General Public License v3.0 (GPLv3). Вы можете свободно использовать, изучать, распространять и изменять её на условиях GPLv3.",
+  "about.show_license": "Показать полный текст GNU GPLv3",
+  "about.hide_license": "Скрыть полный текст лицензии",
+  "about.license_missing": "Полный файл LICENSE не найден в каталоге приложения.",
+  "about.third_party_title": "СТОРОННИЕ КОМПОНЕНТЫ",
+  "about.third_party_body": "<b>Stockfish</b> (GNU GPLv3) · <b>python-chess</b> (GNU GPLv3) · <b>PySide6 / Qt</b> (LGPLv3) · <b>requests</b> (Apache-2.0) · <b>Фигуры cburnett</b> (BSD / GPL / GFDL) · <b>Дебюты ECO Lichess</b> (CC0 1.0).",
 
   "mistakes.title": "Работа над ошибками",
   "mistakes.subtitle": "Тренируйте позиции из проанализированных партий, где вы упустили тактику или зевнули",
@@ -470,5 +501,233 @@
   "stats.col_opening": "Дебют",
   "stats.col_games": "Партии",
   "stats.col_record": "В / Н / П",
-  "stats.col_accuracy": "Точность"
+  "stats.col_accuracy": "Точность",
+
+  "coach.name": "Тренер Foxy",
+  "coach.best_was_fmt": "Лучше: {best}",
+  "coach.try_again": "Попробовать снова",
+  "coach.idle_hint": "Выберите любой ход, чтобы увидеть комментарий Foxy.",
+  "coach.variation_hint": "Просмотр варианта — Stockfish анализирует позицию в реальном времени.",
+  "coach.eval_change_fmt": "{before} → {after}",
+
+  "coach.hung_undefended": "оставляет фигуру ({piece}) на {sq} без защиты",
+  "coach.hung_vulnerable": "оставляет фигуру ({piece}) на {sq} под боем",
+  "coach.cap_hanging_sq": "забирает незащищённую фигуру ({piece}) на {sq}",
+  "coach.king_safety_drop": "подставляет вашего короля под опасную атаку",
+  "coach.king_safety_ref": "ослабляет прикрытие короля, приглашая {ref_san}",
+  "coach.allowed_passed_pawn": "допускает опасную проходную пешку на {sq}",
+  "coach.allowed_passed_ref": "позволяет сопернику толкнуть опасную проходную ходом {ref_san}",
+  "coach.reason_allows_motif": "наталкивается на {ref_san}, который {motif}",
+  "coach.reason_allows_mat_loss": "ведёт к потере материала после {pv}",
+  "coach.reason_misses_motif": "упускает {best}, который {motif}",
+  "coach.reason_misses_pv_motif": "упускает {best} с подготовкой {pv_san} ({motif})",
+  "coach.reason_misses_mat_gain": "упускает конкретный выигрыш материала ходом {best}",
+
+  "coach.book_v0": "{san} — стандартный теоретический ход (база ECO).",
+  "coach.book_v1": "Прямо из дебютной теории — {san} хорошо изучен.",
+  "coach.book_v2": "Надёжная теория: {san} следует классическому дебютному варианту.",
+
+  "coach.checkmate_v0": "Мат! {san} завершает партию.",
+  "coach.checkmate_v1": "{san} наносит решающий удар — мат!",
+  "coach.checkmate_v2": "Партия окончена! {san} ставит красивый мат.",
+
+  "coach.brilliant_piece_v0": "Блестящая жертва фигуры ({piece}) ходом {san}{detail}{extra}!",
+  "coach.brilliant_piece_v1": "Вот это находка! {san} — блестящая жертва фигуры ({piece}){detail}{extra}.",
+  "coach.brilliant_piece_v2": "Великолепная идея — {san} жертвует фигуру ({piece}){detail}{extra}!",
+
+  "coach.brilliant_exchange_v0": "Блестящая жертва качества ходом {san}{detail}{extra}!",
+  "coach.brilliant_exchange_v1": "Смело и блестяще! {san} отдаёт качество{detail}{extra}.",
+  "coach.brilliant_exchange_v2": "Классная жертва качества ходом {san}{detail}{extra}!",
+
+  "coach.brilliant_passive_v0": "Блестящая жертва! {san} оставляет фигуру ({piece}) под боем{detail}{extra}.",
+  "coach.brilliant_passive_v1": "Бесстрашная игра — {san} предлагает фигуру ({piece}){detail}{extra}!",
+  "coach.brilliant_passive_v2": "Какое видение! {san} игнорирует угрозу фигуре ({piece}){detail}{extra}.",
+
+  "coach.great_mate_v0": "Точный удар! {san} — единственный ход, форсирующий мат в {moves}.",
+  "coach.great_mate_v1": "В точку — {san} открывает единственный путь к мату в {moves}.",
+  "coach.great_mate_v2": "Ювелирная точность! {san} форсирует мат в {moves}.",
+
+  "coach.great_draw_v0": "Остро! {san} — единственный ход, удерживающий ничью.",
+  "coach.great_draw_v1": "Спасительная защита — только {san} сохраняет равновесие.",
+  "coach.great_draw_v2": "Отличное спасение! Все остальные ходы проигрывают, но {san} держит ничью.",
+
+  "coach.great_draw_motif_v0": "Острое спасение! {san} держит ничью, так как {motif}.",
+  "coach.great_draw_motif_v1": "Единственный ресурс: {san} {motif}, сохраняя равенство.",
+  "coach.great_draw_motif_v2": "Отличная находка! {san} спасает ничью и {motif}.",
+
+  "coach.great_win_v0": "В точку! {san} — единственный ход, сохраняющий решающий перевес.",
+  "coach.great_win_v1": "Чётко! Только {san} удерживает выигранную позицию.",
+  "coach.great_win_v2": "Острый выбор — лишь {san} оставляет победу в ваших руках.",
+
+  "coach.great_win_motif_v0": "В точку! {san} сохраняет победу, так как {motif}.",
+  "coach.great_win_motif_v1": "Чёткий единственный ход: {san} {motif}, удерживая выигрыш.",
+  "coach.great_win_motif_v2": "Отличная находка! {san} — единственный выигрывающий ход, и он {motif}.",
+
+  "coach.great_def_motif_v0": "Точная единственная защита: {san} {motif}.",
+  "coach.great_def_motif_v1": "Спасительный ресурс — {san} {motif}, оставляя вас в игре.",
+  "coach.great_def_motif_v2": "Отличная защитная находка: {san} {motif}.",
+
+  "coach.great_atk_motif_v0": "Острый единственный ход: {san} {motif}.",
+  "coach.great_atk_motif_v1": "Отличная находка! {san} {motif}, заметно сильнее альтернатив.",
+  "coach.great_atk_motif_v2": "Точно в цель — {san} критический ход, и он {motif}.",
+
+  "coach.great_pv_motif_v0": "Острый единственный ход: {san} готовит {pv_san}, который {motif}.",
+  "coach.great_pv_motif_v1": "Отличное предвидение! {san} подготавливает {pv_san} ({motif}).",
+  "coach.great_pv_motif_v2": "Критический ход: {san} открывает дорогу для {pv_san}, который {motif}.",
+
+  "coach.great_pv_mat_v0": "Острый единственный ход! {san} обеспечивает выигрыш материала в продолжении.",
+  "coach.great_pv_mat_v1": "Отличная находка — только {san} гарантирует материальный перевес.",
+  "coach.great_pv_mat_v2": "Чёткая игра: {san} выигрывает материал по лучшей линии Stockfish.",
+
+  "coach.great_def_save_v0": "Спасительная защита {phase_in}: {san} выручает там, где другие ходы проигрывают.",
+  "coach.great_def_save_v1": "Отличное чутьё в защите! {san} — единственный ход, держащий позицию {phase_in}.",
+  "coach.great_def_save_v2": "Точная защита {phase_in} — лишь {san} удерживает позицию.",
+
+  "coach.great_keep_adv_v0": "Острый выбор {phase_in}: только {san} сохраняет ваш перевес.",
+  "coach.great_keep_adv_v1": "Отличная находка {phase_in}! {san} удерживает преимущество на фоне слабых альтернатив.",
+  "coach.great_keep_adv_v2": "Точная игра {phase_in} — лишь {san} сохраняет контроль.",
+
+  "coach.keeps_mate_v0": "{san} чётко ведёт к форсированному мату в {moves}.",
+  "coach.keeps_mate_v1": "Уверенно — {san} остаётся на пути к мату в {moves}.",
+  "coach.keeps_mate_v2": "Чистое завершение: {san} сохраняет форсированный мат в {moves}.",
+
+  "coach.best_motif_v0": "Лучший ход! {san} {motif}.",
+  "coach.best_motif_v1": "В точку — {san} {motif}.",
+  "coach.best_motif_v2": "Чистый выбор: {san} {motif}.",
+
+  "coach.best_pv_motif_v0": "Сильный ход: {san} готовит {pv_san}, который {motif}.",
+  "coach.best_pv_motif_v1": "Хороший план — {san} подготавливает {pv_san} ({motif}).",
+  "coach.best_pv_motif_v2": "Острая идея: {san} нацелен на {pv_san}, который {motif}.",
+
+  "coach.best_pv_mat_v0": "Лучший ход — {san} следует главной линии с выигрышем материала.",
+  "coach.best_pv_mat_v1": "В точку! {san} ведёт прямо к конкретному выигрышу материала.",
+  "coach.best_pv_mat_v2": "Чистый расчёт: {san} приносит материальный перевес в продолжении.",
+
+  "coach.best_endgame_v0": "Чистая техника в эндшпиле — {san} лучший выбор Stockfish.",
+  "coach.best_endgame_v1": "Точная игра в эндшпиле! {san} совпадает с лучшим ходом движка.",
+  "coach.best_endgame_v2": "Образцовая точность в эндшпиле ходом {san}.",
+
+  "coach.best_v0": "{san} совпадает с главной рекомендацией Stockfish.",
+  "coach.best_v1": "В точку — {san} самый сильный ход в этой позиции.",
+  "coach.best_v2": "Лучший ход! {san} поддерживает максимальную точность.",
+
+  "coach.excellent_motif_v0": "Сильный ход — {san} {motif}.",
+  "coach.excellent_motif_v1": "Хороший выбор: {san} {motif}.",
+  "coach.excellent_motif_v2": "Очень надёжно! {san} {motif}.",
+
+  "coach.excellent_alt_v0": "Очень сильный ход {san}; {best} был лишь на долю острее.",
+  "coach.excellent_alt_v1": "Надёжная игра! {san} почти не уступает главной линии ({best}).",
+  "coach.excellent_alt_v2": "{san} почти столь же силён, как лучший выбор Stockfish — {best}.",
+
+  "coach.excellent_v0": "Очень точная игра {phase_in} ходом {san}.",
+  "coach.excellent_v1": "Чистый и сильный выбор {phase_in} — {san} сохраняет прочную позицию.",
+  "coach.excellent_v2": "{san} — надёжный и точный ход {phase_in}.",
+
+  "coach.good_motif_v0": "Игровой выбор: {san} {motif}.",
+  "coach.good_motif_v1": "Надёжная идея — {san} {motif}.",
+  "coach.good_motif_v2": "Разумный ход: {san} {motif}.",
+
+  "coach.good_alt_v0": "{san} — разумный ход, хотя {best} сохранял чуть больше перевеса.",
+  "coach.good_alt_v1": "Игровой выбор {san}; Stockfish слегка предпочитал {best}.",
+  "coach.good_alt_v2": "{san} вполне рабочий ход, но {best} был немного амбициознее.",
+
+  "coach.good_v0": "{san} — надёжный, игровой ход {phase_in}.",
+  "coach.good_v1": "Уверенная игра {phase_in} — {san} держит позицию в порядке.",
+  "coach.good_v2": "{san} хорошо поддерживает позицию {phase_in}.",
+
+  "coach.allows_mate_v0": "Ой — {san} попадает под форсированный мат в {moves}.",
+  "coach.allows_mate_v1": "{san} допускает форсированный мат в {moves}.",
+  "coach.allows_mate_v2": "Осторожно! После {san} у соперника форсированный мат в {moves}.",
+
+  "coach.allows_mate_best_v0": "Ой — {san} допускает мат в {moves}. Чтобы выжить, требовался {best}.",
+  "coach.allows_mate_best_v1": "{san} ведёт к мату в {moves}; {best} предотвращал матовую сеть.",
+  "coach.allows_mate_best_v2": "Роковой промах: {san} допускает мат в {moves}. {best} защищал короля.",
+
+  "coach.misses_mate_v0": "Почти! {san} упускает форсированный мат в {moves}, начинавшийся с {best}.",
+  "coach.misses_mate_v1": "Упущенный нокаут: {best} форсировал мат в {moves}, а {san} отпускает соперника.",
+  "coach.misses_mate_v2": "У вас был форсированный мат в {moves} ходом {best} вместо {san}.",
+
+  "coach.misses_mate_nobest_v0": "{san} упускает форсированный мат в {moves}.",
+  "coach.misses_mate_nobest_v1": "Перед ходом {san} на доске был форсированный мат в {moves}.",
+  "coach.misses_mate_nobest_v2": "Упущенное завершение: {san} отдаёт форсированный мат в {moves}.",
+
+  "coach.inacc_winning_v0": "Ход {best} был сильнее, но вы по-прежнему уверенно выигрываете.",
+  "coach.inacc_winning_v1": "{san} не самый острый — {best} был чище, но контроль всё ещё за вами.",
+  "coach.inacc_winning_v2": "Небольшая неточность: {best} давил сильнее, однако перевес остаётся решающим.",
+
+  "coach.inacc_winning_nobest_v0": "{san} чуть неточен, но вы по-прежнему уверенно выигрываете.",
+  "coach.inacc_winning_nobest_v1": "Не самый строгий выбор, но ваш победный перевес в безопасности после {san}.",
+  "coach.inacc_winning_nobest_v2": "{san} немного теряет в точности, но вы всё ещё далеко впереди.",
+
+  "coach.inacc_winning_reason_v0": "{san} {reason}, но вы всё равно уверенно выигрываете. {best} был чище.",
+  "coach.inacc_winning_reason_v1": "Осторожнее: {san} {reason}, хотя позиция всё ещё выиграна — {best} держал полный контроль.",
+  "coach.inacc_winning_reason_v2": "{san} {reason}; вы всё ещё побеждаете, но {best} закрывал партию быстрее.",
+
+  "coach.flip_hung_v0": "Ой! {san} {hung}, переворачивая выгодную позицию в пользу соперника.",
+  "coach.flip_hung_v1": "{san} {hung} — грубый зевок, меняющий ход партии.",
+  "coach.flip_hung_v2": "Обидно: {san} {hung}, отдавая игру сопернику.",
+
+  "coach.flip_reason_v0": "{san} {reason}, разворачивая позицию в пользу соперника.",
+  "coach.flip_reason_v1": "Дорогой поворот: {san} {reason}, переворачивая перспективную партию.",
+  "coach.flip_reason_v2": "Ой — {san} {reason}, отдавая инициативу и перевес сопернику.",
+
+  "coach.flip_eval_v0": "{san} переворачивает партию, отдавая перевес сопернику.",
+  "coach.flip_eval_v1": "Резкий поворот: {san} резко меняет оценку в пользу соперника.",
+  "coach.flip_eval_v2": "Дорогой промах — {san} отдаёт лучшую позицию.",
+
+  "coach.blunder_hung_v0": "Осторожно! {san} {hung}.",
+  "coach.blunder_hung_v1": "Ой — {san} {hung}.",
+  "coach.blunder_hung_v2": "{san} {hung}, отдавая материал даром.",
+
+  "coach.miss_reason_v0": "Упущенный шанс: {san} {reason}.",
+  "coach.miss_reason_v1": "Здесь было большее — {san} {reason}.",
+  "coach.miss_reason_v2": "Возможность ускользнула: {san} {reason}.",
+
+  "coach.miss_eval_v0": "{san} упускает большой перевес {phase_in}.",
+  "coach.miss_eval_v1": "Упущенная возможность {phase_in}: {san} отдаёт явное преимущество.",
+  "coach.miss_eval_v2": "Можно было давить сильнее {phase_in} — {san} ослабляет хватку.",
+
+  "coach.blunder_reason_v0": "Грубый зевок: {san} {reason}.",
+  "coach.blunder_reason_v1": "Ой — {san} {reason}.",
+  "coach.blunder_reason_v2": "{san} создаёт проблемы, так как {reason}.",
+
+  "coach.mistake_reason_v0": "{san} — ошибка, так как {reason}.",
+  "coach.mistake_reason_v1": "Осторожно: {san} {reason}.",
+  "coach.mistake_reason_v2": "Промах: {san} {reason}.",
+
+  "coach.inaccuracy_reason_v0": "Небольшая неточность: {san} {reason}.",
+  "coach.inaccuracy_reason_v1": "{san} чуть неточен — {reason}.",
+  "coach.inaccuracy_reason_v2": "Мелкий промах: {san} {reason}.",
+
+  "coach.blunder_eval_v0": "{san} серьёзно ухудшает вашу позицию {phase_in}.",
+  "coach.blunder_eval_v1": "Резкое падение {phase_in}: {san} сильно сдвигает оценку против вас.",
+  "coach.blunder_eval_v2": "Тяжёлый зевок {phase_in} — {san} дарит сопернику крупный перевес.",
+
+  "coach.mistake_eval_v0": "{san} ослабляет вашу позицию {phase_in}.",
+  "coach.mistake_eval_v1": "Заметная ошибка {phase_in}: {san} сдвигает оценку не в вашу пользу.",
+  "coach.mistake_eval_v2": "{san} уступает позиции {phase_in}.",
+
+  "coach.inaccuracy_eval_v0": "{san} — небольшая неточность {phase_in}.",
+  "coach.inaccuracy_eval_v1": "Небольшой промах {phase_in}: {san} слегка склоняет оценку в пользу соперника.",
+  "coach.inaccuracy_eval_v2": "{san} даёт сопернику немного свободы {phase_in}.",
+
+  "coach.better_was_eval_v0": "{base} Лучше было {best}.",
+  "coach.better_was_eval_v1": "{base} Stockfish предпочитал {best}.",
+  "coach.better_was_eval_v2": "{base} Здесь сильнее был {best}.",
+
+  "coach.better_was_simple_v0": "{base} Сильнее был ход {best}.",
+  "coach.better_was_simple_v1": "{base} Stockfish предпочитал {best}.",
+  "coach.better_was_simple_v2": "{base} Лучше было {best}.",
+
+  "coach.better_was_pv_v0": "{base} Лучше было {pv}.",
+  "coach.better_was_pv_v1": "{base} Сильнее вариант: {pv}.",
+  "coach.better_was_pv_v2": "{base} Stockfish выделял {pv}.",
+
+  "coach.better_keeps_win_v0": "{base} Ход {best} сохранял лидерство.",
+  "coach.better_keeps_win_v1": "{base} {best} позволял остаться впереди.",
+  "coach.better_keeps_win_v2": "{base} Ход {best} удерживал перевес.",
+
+  "coach.better_was_motif_v0": "{base} Лучше было {best}, который {motif}.",
+  "coach.better_was_motif_v1": "{base} Сильнее был {best}, так как он {motif}.",
+  "coach.better_was_motif_v2": "{base} Вместо этого {best} {motif}."
 }

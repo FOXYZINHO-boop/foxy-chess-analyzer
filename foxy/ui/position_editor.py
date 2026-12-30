@@ -92,6 +92,9 @@ class _EditableBoard(QWidget):
                 self.board.remove_piece_at(sq)
             else:
                 self.board.set_piece_at(sq, self.brush)
+        # Clear stale en-passant & invalid castling rights after any manual square edit
+        self.board.ep_square = None
+        self.board.castling_rights = self.board.clean_castling_rights()
         self.update()
         self.boardChanged.emit()
 
@@ -117,7 +120,7 @@ class PositionEditorDialog(QDialog):
         top.setSpacing(12)
 
         self.ed_board = _EditableBoard(board, piece_set=piece_set)
-        self.ed_board.boardChanged.connect(self._sync_fen_from_board)
+        self.ed_board.boardChanged.connect(self._sync_controls_from_board)
         top.addWidget(self.ed_board)
 
         side = QVBoxLayout()
@@ -197,6 +200,7 @@ class PositionEditorDialog(QDialog):
         fen_row.setSpacing(6)
         fen_row.addWidget(QLabel(t("editor.fen")))
         self.fen_edit = QLineEdit(board.fen())
+        self.fen_edit.setLayoutDirection(Qt.LeftToRight)
         self.fen_edit.editingFinished.connect(self._load_from_fen_edit)
         fen_row.addWidget(self.fen_edit, 1)
         root.addLayout(fen_row)

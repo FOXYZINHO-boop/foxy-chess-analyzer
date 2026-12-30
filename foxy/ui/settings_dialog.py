@@ -6,8 +6,8 @@ import os
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
-    QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSlider,
-    QSpinBox, QVBoxLayout,
+    QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
+    QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from ..board_themes import DEFAULT_BOARD_THEME, list_board_themes
@@ -15,6 +15,7 @@ from ..config import PRESETS, Settings, preset_label
 from ..i18n import is_rtl, list_languages, t
 from ..paths import find_stockfish
 from ..pieces import PIECE_SETS, list_piece_sets
+from ..sound import DEFAULT_CAPTURE_SOUND, DEFAULT_SOUND_PACK, SoundPlayer
 from .piece_selector import board_theme_mini_icon, piece_set_mini_icon
 
 
@@ -23,12 +24,24 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
         self.setLayoutDirection(Qt.RightToLeft if is_rtl() else Qt.LeftToRight)
         self.setWindowTitle(t("settings.title"))
-        self.setMinimumWidth(500)
+        self.setMinimumSize(580, 520)
+        self.resize(620, 640)
         self._orig = settings
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(16, 14, 16, 14)
-        root.setSpacing(12)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(12, 12, 12, 12)
+        outer.setSpacing(10)
+
+        self.scroll_area = QScrollArea()
+        self.scroll_area.setFrameShape(QFrame.NoFrame)
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll_area.setObjectName("settings_scroll")
+
+        scroll_content = QWidget()
+        root = QVBoxLayout(scroll_content)
+        root.setContentsMargins(4, 2, 8, 4)
+        root.setSpacing(10)
 
         # ---- Section 1: Engine ----
         eng_hdr = QLabel(t("settings.section_engine").upper())
@@ -42,6 +55,8 @@ class SettingsDialog(QDialog):
         form.setSpacing(9)
 
         self.preset_cb = QComboBox()
+        self.preset_cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.preset_cb.setMinimumContentsLength(22)
         for key, (_lbl, d, th, h) in PRESETS.items():
             txt = t("preset.option_full_fmt", label=preset_label(key), depth=d, threads=th, hash_mb=h)
             self.preset_cb.addItem(txt, key)
@@ -50,7 +65,7 @@ class SettingsDialog(QDialog):
         self.preset_cb.currentIndexChanged.connect(self._sync_preset_fields)
         form.addRow(t("settings.preset"), self.preset_cb)
 
-        self.custom_chk = QCheckBox(t("settings.custom"))
+        self.custom_chk = QCheckBox(t("settings.custom").replace("&", "&&"))
         self.custom_chk.setChecked(settings.custom)
         self.custom_chk.toggled.connect(self._sync_preset_fields)
         form.addRow("", self.custom_chk)
@@ -103,7 +118,8 @@ class SettingsDialog(QDialog):
         self.sf_hint = QLabel("")
         self.sf_hint.setObjectName("muted")
         self.sf_hint.setWordWrap(True)
-        form.addRow("", self.sf_hint)
+        self.sf_hint.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
+        form.addRow(self.sf_hint)
         root.addWidget(eng_card)
 
         # ---- Section 2: Appearance & Language ----
@@ -150,10 +166,21 @@ class SettingsDialog(QDialog):
         aud_form.setContentsMargins(12, 12, 12, 12)
         aud_form.setSpacing(9)
 
-        self.sound_chk = QCheckBox(t("settings.sound_enable"))
+        sound_chk_row = QHBoxLayout()
+        sound_chk_row.setContentsMargins(0, 0, 0, 0)
+        sound_chk_row.setSpacing(8)
+        self.sound_chk = QCheckBox("")
+        self.sound_chk.setAccessibleName(t("settings.sound_enable"))
         self.sound_chk.setChecked(settings.sound_enabled)
         self.sound_chk.toggled.connect(self._sync_audio_fields)
-        aud_form.addRow(t("settings.audio_label"), self.sound_chk)
+        self.sound_chk_lbl = QLabel(t("settings.sound_enable"))
+        self.sound_chk_lbl.setWordWrap(True)
+        self.sound_chk_lbl.setTextFormat(Qt.PlainText)
+        self.sound_chk_lbl.setCursor(Qt.PointingHandCursor)
+        self.sound_chk_lbl.mousePressEvent = lambda _ev: self.sound_chk.toggle()
+        sound_chk_row.addWidget(self.sound_chk, 0, Qt.AlignTop)
+        sound_chk_row.addWidget(self.sound_chk_lbl, 1)
+        aud_form.addRow(sound_chk_row)
 
         vol_row = QHBoxLayout()
         vol_row.setSpacing(10)
@@ -168,9 +195,41 @@ class SettingsDialog(QDialog):
         vol_row.addWidget(self.volume_slider, 1)
         vol_row.addWidget(self.volume_lbl)
         aud_form.addRow(t("settings.sound_volume"), vol_row)
-        root.addWidget(aud_card)
 
-        # Buttons
+        self.sound_pack_cb = QComboBox()
+        self.sound_pack_cb.addItem(t("settings.sound_pack_clean"), "clean")
+        self.sound_pack_cb.addItem(t("settings.sound_pack_classic"), "classic")
+        sp_idx = self.sound_pack_cb.findData(settings.sound_pack)
+        self.sound_pack_cb.setCurrentIndex(max(0, sp_idx))
+        aud_form.addRow(t("settings.sound_pack"), self.sound_pack_cb)
+
+        self.capture_sound_cb = QComboBox()
+        self.capture_sound_cb.addItem(t("settings.capture_sound_default"), "default")
+        self.capture_sound_cb.addItem(t("settings.capture_sound_clean"), "clean")
+        self.capture_sound_cb.addItem(t("settings.capture_sound_classic"), "classic")
+        cs_idx = self.capture_sound_cb.findData(settings.capture_sound)
+        self.capture_sound_cb.setCurrentIndex(max(0, cs_idx))
+        aud_form.addRow(t("settings.capture_sound"), self.capture_sound_cb)
+
+        test_row = QHBoxLayout()
+        test_row.setSpacing(8)
+        self.test_move_btn = QPushButton(t("settings.sound_test"))
+        self.test_move_btn.setCursor(Qt.PointingHandCursor)
+        self.test_move_btn.clicked.connect(lambda: self._preview_sound("move"))
+        self.test_capture_btn = QPushButton(t("settings.sound_test_capture"))
+        self.test_capture_btn.setCursor(Qt.PointingHandCursor)
+        self.test_capture_btn.clicked.connect(lambda: self._preview_sound("capture"))
+        test_row.addWidget(self.test_move_btn)
+        test_row.addWidget(self.test_capture_btn)
+        test_row.addStretch(1)
+        aud_form.addRow("", test_row)
+        root.addWidget(aud_card)
+        root.addStretch(1)
+
+        self.scroll_area.setWidget(scroll_content)
+        outer.addWidget(self.scroll_area, 1)
+
+        # Buttons (pinned below scroll area)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         ok_btn = bb.button(QDialogButtonBox.Ok)
         ok_btn.setText(t("app.save"))
@@ -181,7 +240,7 @@ class SettingsDialog(QDialog):
         cancel_btn.setCursor(Qt.PointingHandCursor)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
-        root.addWidget(bb)
+        outer.addWidget(bb)
 
         self._sync_preset_fields()
         self._sync_audio_fields()
@@ -203,9 +262,22 @@ class SettingsDialog(QDialog):
         enabled = self.sound_chk.isChecked()
         self.volume_slider.setEnabled(enabled)
         self.volume_lbl.setEnabled(enabled)
+        self.sound_pack_cb.setEnabled(enabled)
+        self.capture_sound_cb.setEnabled(enabled)
+        self.test_move_btn.setEnabled(enabled)
+        self.test_capture_btn.setEnabled(enabled)
 
     def _on_volume_changed(self, value: int) -> None:
         self.volume_lbl.setText(f"{value}%")
+
+    def _preview_sound(self, kind: str) -> None:
+        player = SoundPlayer(
+            enabled=True,
+            volume=self.volume_slider.value() / 100.0,
+            sound_pack=self.sound_pack_cb.currentData() or DEFAULT_SOUND_PACK,
+            capture_sound=self.capture_sound_cb.currentData() or DEFAULT_CAPTURE_SOUND,
+        )
+        player.play(kind)
 
     def _browse_stockfish(self) -> None:
         filt = t("settings.stockfish_filter_win") if os.name == "nt" else t("settings.stockfish_filter_unix")
@@ -236,4 +308,6 @@ class SettingsDialog(QDialog):
         settings.board_theme = self.board_theme_cb.currentData() or DEFAULT_BOARD_THEME
         settings.sound_enabled = self.sound_chk.isChecked()
         settings.sound_volume = round(self.volume_slider.value() / 100.0, 2)
+        settings.sound_pack = self.sound_pack_cb.currentData() or DEFAULT_SOUND_PACK
+        settings.capture_sound = self.capture_sound_cb.currentData() or DEFAULT_CAPTURE_SOUND
         return settings

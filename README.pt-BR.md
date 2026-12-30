@@ -4,13 +4,13 @@
 
 > 🇺🇸 **[Read in English (README.md)](README.md)**
 
-> **Licença Gratuita e Não Comercial:** O Foxy Chess Analyzer é **100% gratuito** para uso pessoal, educacional e não comercial sob a **[PolyForm Noncommercial License 1.0.0](LICENSE)**. **Não pode ser usado comercialmente nem revendido** sem autorização por escrito. Componentes de terceiros permanecem sob suas respectivas licenças — veja [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+> **Licença Open-Source (GPLv3):** O Foxy Chess Analyzer é **software livre e de código aberto** sob a **[GNU General Public License v3.0 (GPLv3)](LICENSE)**, garantindo total compatibilidade de licença com o Stockfish e o `python-chess`. Créditos e avisos de terceiros estão em [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
 ![Foxy Chess Analyzer — Revisão de Partida](docs/screenshots/game_review.png)
 
 ## Qual é a intenção deste projeto?
 
-Acreditamos que estudar suas próprias partidas de xadrez deve ser **gratuito, rápido e sem limites**. O **Foxy Chess Analyzer** é um aplicativo desktop **independente e com código disponível** feito para qualquer jogador revisar suas partidas no próprio computador — **sem assinatura, sem limite diário de revisões, sem anúncios e sem depender de serviços pagos**.
+Acreditamos que estudar suas próprias partidas de xadrez deve ser **gratuito, rápido e sem limites**. O **Foxy Chess Analyzer** é um aplicativo desktop **independente e de código aberto (GPLv3)** feito para qualquer jogador revisar suas partidas no próprio computador — **sem assinatura, sem limite diário de revisões, sem anúncios e sem depender de serviços pagos**.
 
 > **Aviso importante:** O Foxy Chess Analyzer é uma alternativa independente inspirada na experiência moderna de revisão de partidas. **Não** temos nenhuma afiliação oficial com o Chess.com e **não** reproduzimos seu algoritmo proprietário — todas as classificações, precisões e explicações são calculadas localmente pelo nosso próprio motor de revisão (`foxy/review/`). Este aplicativo é exclusivo para **estudo e revisão de partidas já encerradas**, nunca para uso durante partidas em andamento.
 
@@ -21,10 +21,10 @@ Acreditamos que estudar suas próprias partidas de xadrez deve ser **gratuito, r
 - **Interface Escura Premium Redesenhada:** Visual escuro refinado, limpo e confortável para longas sessões de estudo, com leitura clara da barra de avaliação e controles intuitivos.
 - **6 Idiomas Integrados:** **English** (padrão na primeira abertura), **Português**, **Español**, **Русский**, **简体中文** e **العربية** (com suporte completo a layout da direita para a esquerda / RTL). Troque de idioma quando quiser direto no app.
 - **5 Conjuntos de Peças e 5 Temas de Tabuleiro:** Personalize o visual no seletor **Tabuleiro e Peças** com prévia ao vivo — 5 conjuntos de peças (**Classic cburnett**, **Neo Tournament**, **Carved Wood**, **Minimalist Modern**, **Editorial Ink**) e 5 temas de cores (**Classic Wood**, **Tournament Green**, **Ocean Slate**, **Walnut Dark**, **Obsidian Night**).
-- **Efeitos Sonoros de Madeira:** Sons realistas de peças de madeira para lances, capturas, roque, xeque, promoção e fim de partida, com **controle de volume e botão de silenciar (mudo)**.
-- **Guia Rápido Integrado:** Clique no **ícone de livro** na barra superior a qualquer momento para consultar um guia prático de uso, classificações e atalhos.
-- **Revisão Completa (10 Classificações):** Brilhante (`!!`), Ótimo (`!`), Melhor (`★`), Excelente (`✓`), Bom (`•`), Livro (`B`), Imprecisão (`?!`), Erro (`?`), Perdido (`×`) e Erro grave (`??`), com ícones vetoriais próprios.
-- **Exploração Não Destrutiva de Variantes:** Teste lances alternativos diretamente no tabuleiro sem perder a linha principal nem apagar sua análise — volte à linha principal em 1 clique.
+- **Raposinha Coach (Explicador de Lances 100% Offline):** Mascote raposinha com 4 expressões (*feliz, tranquila, pensativa, surpresa*) explicando cada lance em linguagem natural nos 6 idiomas — detectando peça pendurada com a casa exata, golpes táticos, queda de segurança do rei, peões passados, mates forçados e contexto prático da partida sem nenhuma chave de API paga.
+- **10 Badges Vetoriais Redesenhados:** Novos ícones circulares SVG de alto contraste para Brilhante (`!!`), Ótimo (`!`), Melhor (`★`), Excelente, Bom, Livro, Imprecisão (`?!`), Erro (`?`), Perdido (`×`) e Erro grave (`??`), nítidos em qualquer tamanho.
+- **Pacotes de Sons de Madeira (Novo Limpo vs. Clássico Antigo):** Novos sons de madeira limpos sem chiado preservando o pacote antigo intacto — alternáveis em Configurações (incluindo seletor independente de **Som de captura: Novo vs. Antigo**, volume, mudo e botões de teste).
+- **Árvore de Variantes Multinível Persistida e PGN Completo:** Explore variantes irmãs ilimitadas e subvariantes aninhadas diretamente no tabuleiro, promova ou exclua ramos pelo menu de contexto sem alterar a linha principal nem o cache do Game Review, com salvamento automático no SQLite e exportação/reimportação completa em PGN `( ... )` (`Ctrl+S`).
 - **Treinador de Erros em Flashcards (`Ctrl+M`):** Pratique seus próprios erros graves, erros e lances perdidos das partidas analisadas em formato de quebra-cabeças interativos com dica, solução e pontuação.
 - **Painel de Estatísticas e Aberturas (`Ctrl+T`):** Acompanhe sua precisão por fase (**Abertura / Meio-jogo / Final**), distribuição da qualidade dos lances e suas aberturas mais jogadas.
 - **Barra e Gráfico de Avaliação Interativos:** Clique no gráfico ou nas pílulas de classificação para saltar direto aos lances decisivos.
@@ -41,7 +41,7 @@ Você **não** precisa instalar Python nem digitar comandos para usar o Foxy:
 2. Clique com o botão direito no arquivo `.zip` baixado e escolha **Extrair tudo…**.
 3. Abra a pasta extraída e dê dois cliques em **`FoxyChessAnalyzer.exe`** — o Stockfish 19, os 5 conjuntos de peças, os sons de madeira e o livro de aberturas já vêm prontos dentro!
 
-> *Sobre o aviso do Windows Defender (SmartScreen):* Como este é um projeto gratuito da comunidade sem certificado comercial pago, o Windows pode exibir "O Windows protegeu o computador" na primeira abertura. Basta clicar em **Mais informações → Executar assim mesmo**.
+> *Sobre o aviso do Windows Defender (SmartScreen):* Como este é um projeto gratuito da comunidade sem certificado pago de assinatura de código, o Windows pode exibir "O Windows protegeu o computador" na primeira abertura. Basta clicar em **Mais informações → Executar assim mesmo**.
 
 ---
 
@@ -58,7 +58,7 @@ Você **não** precisa instalar Python nem digitar comandos para usar o Foxy:
    - Ajuste o volume ou silencie os **sons de madeira** nos controles de áudio.
 5. **Explorar a revisão e treinar:**
    - Use as setas do teclado (`←` `→` `Home` `End`), clique na lista de lances ou passe o mouse/clique no **gráfico de avaliação**.
-   - Jogue lances fora da linha principal direto no tabuleiro para explorar **variantes não destrutivas** sem perder a partida ou a análise, e clique em **Voltar à linha principal** quando quiser.
+   - Jogue lances fora da linha principal (ou dentro de variantes existentes) direto no tabuleiro para criar **árvores de variantes multinível** sem perder a partida ou a análise; clique com o botão direito em variantes para promover ou excluir ramos, clique em **Voltar à linha principal** quando quiser e exporte o PGN completo com `Ctrl+S`.
    - Abra **Erros (`Ctrl+M`)** para treinar seus próprios erros em flashcards, ou **Estatísticas (`Ctrl+T`)** para ver sua precisão por fase e aberturas favoritas.
    - Clique em qualquer pílula de classificação (ex.: **Erro grave**, **Ótimo**, **Brilhante**) para pular direto aos lances daquela categoria.
    - Passe o mouse sobre qualquer lance da tabela para ler a explicação tática.
@@ -92,7 +92,6 @@ As explicações táticas (garfo, cravada, espeto, ataque/xeque descoberto, desv
 ## Limitações atuais (transparência)
 
 Queremos deixar claro o que o aplicativo ainda **não** faz:
-- **Variantes de nível único:** jogar fora da linha principal abre uma variante não destrutiva (preservando a partida e a análise), mas árvores complexas com múltiplas subvariantes aninhadas ainda não são salvas no PGN.
 - **Executável pronto só para Windows:** o `.zip` pronto é para Windows 10/11 (64-bit). No Linux e macOS, o app funciona rodando via Python 3.12.
 - **Apenas estudo e revisão:** o app não tem modo para jogar contra o computador e nunca deve ser usado em partidas em andamento.
 - **Critérios próprios:** a precisão estimada e os ícones de cada lance usam nosso algoritmo próprio e podem divergir dos resultados de outros sites.
@@ -126,5 +125,5 @@ python scripts/build_windows.py
 
 Sugestões, correções, posições táticas de teste e traduções são muito bem-vindas! Veja **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
-- **Licença do Foxy Chess Analyzer (código e ativos originais):** **PolyForm Noncommercial License 1.0.0** ([`LICENSE`](LICENSE)). 100% gratuito para uso pessoal, educacional e não comercial; **uso comercial e revenda são proibidos**.
+- **Licença do Foxy Chess Analyzer (código e ativos originais):** **GNU General Public License v3.0 (GPLv3)** ([`LICENSE`](LICENSE)). Software livre e de código aberto, totalmente compatível com Stockfish e `python-chess`.
 - **Licenças de terceiros:** Stockfish (GPLv3 + `Copying.txt`), python-chess (GPLv3), PySide6 (LGPLv3), requests (Apache-2.0), peças cburnett (BSD/GPL/GFDL) e base ECO Lichess (CC0) permanecem sob suas respectivas licenças — detalhes em [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).

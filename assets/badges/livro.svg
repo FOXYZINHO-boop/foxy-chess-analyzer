@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#bc9c78"/>
+      <stop offset="55%" stop-color="#a88865"/>
+      <stop offset="100%" stop-color="#8b6c4c"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.25"/>
+      <stop offset="55%" stop-color="#ffffff" stop-opacity="0.0"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="33" r="29.2" fill="#080c12" fill-opacity="0.32"/>
+  <circle cx="32" cy="32" r="29" fill="url(#bg)" stroke="#0b1018" stroke-opacity="0.45" stroke-width="2"/>
+  <circle cx="32" cy="32" r="27" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.6"/>
+  <path d="M 8 28 A 25 25 0 0 1 56 28 A 29 19 0 0 1 8 28 Z" fill="url(#sheen)"/>
+  <!-- Shadow behind open book -->
+  <g transform="translate(0,1.5)" fill="#2e1f11" fill-opacity="0.28">
+    <path d="M 30.2 22.8 C 25.4 19.6 19.4 18.8 14.5 20.0 C 13.5 20.2 12.8 21.1 12.8 22.2 L 12.8 42.6 C 12.8 43.9 13.9 44.8 15.2 44.6 C 20.0 43.6 25.6 44.3 30.2 47.0 Z"/>
+    <path d="M 33.8 22.8 C 38.6 19.6 44.6 18.8 49.5 20.0 C 50.5 20.2 51.2 21.1 51.2 22.2 L 51.2 42.6 C 51.2 43.9 50.1 44.8 48.8 44.6 C 44.0 43.6 38.4 44.3 33.8 47.0 Z"/>
+  </g>
+  <!-- Clean open book silhouette (solid pages + crisp center spine) -->
+  <g fill="#ffffff">
+    <path d="M 30.2 22.8 C 25.4 19.6 19.4 18.8 14.5 20.0 C 13.5 20.2 12.8 21.1 12.8 22.2 L 12.8 42.6 C 12.8 43.9 13.9 44.8 15.2 44.6 C 20.0 43.6 25.6 44.3 30.2 47.0 Z"/>
+    <path d="M 33.8 22.8 C 38.6 19.6 44.6 18.8 49.5 20.0 C 50.5 20.2 51.2 21.1 51.2 22.2 L 51.2 42.6 C 51.2 43.9 50.1 44.8 48.8 44.6 C 44.0 43.6 38.4 44.3 33.8 47.0 Z"/>
+  </g>
+</svg>

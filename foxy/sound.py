@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import array
 import io
+import logging
 import os
 import sys
 import tempfile
@@ -13,6 +14,8 @@ from typing import Optional
 import chess
 
 from .paths import app_root, data_dir
+
+logger = logging.getLogger(__name__)
 
 if sys.platform == "win32":
     import winsound
@@ -28,9 +31,70 @@ SOUND_KINDS: tuple[str, ...] = (
     "game_end",
 )
 
+SOUND_PACKS: tuple[str, ...] = ("clean", "classic")
+DEFAULT_SOUND_PACK: str = "clean"
+CAPTURE_SOUND_MODES: tuple[str, ...] = ("default", "clean", "classic")
+DEFAULT_CAPTURE_SOUND: str = "default"
+
 
 def sounds_dir() -> Path:
     return app_root() / "assets" / "sounds"
+
+
+def _normalize_sound_pack(sound_pack: object) -> str:
+    if isinstance(sound_pack, str) and sound_pack in SOUND_PACKS:
+        return sound_pack
+    return DEFAULT_SOUND_PACK
+
+
+def _normalize_capture_sound(capture_sound: object) -> str:
+    if isinstance(capture_sound, str) and capture_sound in CAPTURE_SOUND_MODES:
+        return capture_sound
+    return DEFAULT_CAPTURE_SOUND
+
+
+def _effective_pack_for_kind(
+    kind: str,
+    sound_pack: str = DEFAULT_SOUND_PACK,
+    capture_sound: str = DEFAULT_CAPTURE_SOUND,
+) -> str:
+    pack = _normalize_sound_pack(sound_pack)
+    cap = _normalize_capture_sound(capture_sound)
+    if kind == "capture" and cap in ("clean", "classic"):
+        return cap
+    return pack
+
+
+def _resolve_sound_in_dir(
+    base_dir: Path,
+    kind: str,
+    sound_pack: str = DEFAULT_SOUND_PACK,
+    capture_sound: str = DEFAULT_CAPTURE_SOUND,
+) -> Optional[Path]:
+    effective_pack = _effective_pack_for_kind(kind, sound_pack, capture_sound)
+    if effective_pack == "clean":
+        candidates = (
+            base_dir / "clean" / f"{kind}.wav",
+            base_dir / f"{kind}.wav",
+        )
+    else:
+        candidates = (
+            base_dir / f"{kind}.wav",
+            base_dir / "classic" / f"{kind}.wav",
+        )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def resolve_sound_file(
+    kind: str,
+    sound_pack: str = DEFAULT_SOUND_PACK,
+    capture_sound: str = DEFAULT_CAPTURE_SOUND,
+) -> Optional[Path]:
+    """Resolve the WAV file for *kind* under the active pack and capture override."""
+    return _resolve_sound_in_dir(sounds_dir(), kind, sound_pack, capture_sound)
 
 
 def sound_kind_for_move(
@@ -116,14 +180,22 @@ class _CachedSound:
 
 
 class SoundPlayer:
-    def __init__(self, enabled: bool = True, volume: float = 0.8) -> None:
+    def __init__(
+        self,
+        enabled: bool = True,
+        volume: float = 0.8,
+        sound_pack: str = DEFAULT_SOUND_PACK,
+        capture_sound: str = DEFAULT_CAPTURE_SOUND,
+    ) -> None:
         self.enabled: bool = bool(enabled)
         self.volume: float = _clamp_volume(volume)
+        self.sound_pack: str = _normalize_sound_pack(sound_pack)
+        self.capture_sound: str = _normalize_capture_sound(capture_sound)
         self._dir: Path = sounds_dir()
         self._cache_dir: Optional[Path] = None
         self._sounds: dict[str, _CachedSound] = {}
         self._scaled_cache: dict[tuple[str, int], bytes] = {}
-        self._file_cache: dict[tuple[str, int, int, int], Path] = {}
+        self._file_cache: dict[tuple[str, str, int, int, int], Path] = {}
         self._preload()
 
     def _preload(self) -> None:
@@ -140,12 +212,17 @@ class SoundPlayer:
         self._cache_dir = _sound_cache_dir()
         return self._cache_dir
 
+    def _effective_pack(self, kind: str) -> str:
+        return _effective_pack_for_kind(kind, self.sound_pack, self.capture_sound)
+
     def _load_kind(self, kind: str) -> Optional[_CachedSound]:
         cached = self._sounds.get(kind)
         if cached is not None:
             return cached
-        wav_path = self._dir / f"{kind}.wav"
-        if not wav_path.is_file():
+        wav_path = _resolve_sound_in_dir(
+            self._dir, kind, self.sound_pack, self.capture_sound
+        )
+        if wav_path is None or not wav_path.is_file():
             return None
         try:
             st = wav_path.stat()
@@ -180,7 +257,70 @@ class SoundPlayer:
         self.enabled = bool(enabled)
 
     def set_volume(self, volume: float) -> None:
-        self.volume = _clamp_volume(volume)
+        new_vol = _clamp_volume(volume)
+        old_pct = int(round(self.volume * 100))
+        new_pct = int(round(new_vol * 100))
+        self.volume = new_vol
+        if new_pct != old_pct:
+            self._cleanup_stale_cache_files(keep_vol_pct=new_pct)
+
+    def set_sound_pack(self, sound_pack: str) -> None:
+        new_pack = _normalize_sound_pack(sound_pack)
+        if new_pack == self.sound_pack:
+            return
+        self.sound_pack = new_pack
+        self._sounds.clear()
+        self._scaled_cache.clear()
+        self._file_cache.clear()
+        self._preload()
+
+    def set_capture_sound(self, capture_sound: str) -> None:
+        new_cap = _normalize_capture_sound(capture_sound)
+        if new_cap == self.capture_sound:
+            return
+        self.capture_sound = new_cap
+        self._sounds.pop("capture", None)
+        self._scaled_cache = {
+            k: v for k, v in self._scaled_cache.items() if k[0] != "capture"
+        }
+        self._file_cache = {
+            k: v for k, v in self._file_cache.items() if k[1] != "capture"
+        }
+        self._load_kind("capture")
+        vol_pct = int(round(self.volume * 100))
+        if 1 <= vol_pct < 100:
+            self._get_wav_path("capture")
+
+    def _cleanup_stale_cache_files(self, keep_vol_pct: int) -> None:
+        """Remove cached volume-scaled WAV files from previous volume levels."""
+        keep_suffix = f"_{keep_vol_pct}.wav"
+        self._file_cache = {
+            k: p for k, p in self._file_cache.items() if k[2] == keep_vol_pct
+        }
+        cache_dir = self._cache_dir
+        if cache_dir is None or not cache_dir.is_dir():
+            return
+        known_prefixes = tuple(f"{kind}_" for kind in SOUND_KINDS) + tuple(
+            f"{pack}_{kind}_" for pack in SOUND_PACKS for kind in SOUND_KINDS
+        )
+        dirs_to_scan = [cache_dir] + [cache_dir / pack for pack in SOUND_PACKS]
+        for scan_dir in dirs_to_scan:
+            if not scan_dir.is_dir():
+                continue
+            try:
+                for entry in scan_dir.iterdir():
+                    if not entry.is_file() or entry.suffix.lower() != ".wav":
+                        continue
+                    if entry.name.endswith(keep_suffix):
+                        continue
+                    if entry.name.startswith(known_prefixes):
+                        try:
+                            entry.unlink()
+                        except OSError:
+                            # File may still be held briefly by async winsound playback
+                            pass
+            except OSError as exc:
+                logger.debug("Could not prune sound cache directory %s: %s", scan_dir, exc)
 
     def _get_wav_bytes(self, kind: str) -> Optional[bytes]:
         vol_pct = int(round(self.volume * 100))
@@ -229,7 +369,8 @@ class SoundPlayer:
         if vol_pct >= 100 or entry.samples is None:
             return entry.path
 
-        file_key = (kind, vol_pct, entry.mtime_ns, entry.size)
+        pack = self._effective_pack(kind)
+        file_key = (pack, kind, vol_pct, entry.mtime_ns, entry.size)
         cached_path = self._file_cache.get(file_key)
         if cached_path is not None and cached_path.is_file():
             return cached_path
@@ -238,7 +379,13 @@ class SoundPlayer:
         if cache_dir is None:
             return entry.path
 
-        target = cache_dir / f"{kind}_{vol_pct}.wav"
+        pack_cache_dir = cache_dir / pack
+        try:
+            pack_cache_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return entry.path
+
+        target = pack_cache_dir / f"{kind}_{vol_pct}.wav"
         expected_size = 44 + len(entry.samples) * entry.sampwidth
         try:
             st = target.stat()
@@ -255,7 +402,7 @@ class SoundPlayer:
         tmp_path: Optional[Path] = None
         try:
             fd, tmp_name = tempfile.mkstemp(
-                dir=str(cache_dir),
+                dir=str(pack_cache_dir),
                 prefix=f".{kind}_{vol_pct}.",
                 suffix=".tmp",
             )
@@ -296,8 +443,8 @@ class SoundPlayer:
                 str(wav_path),
                 winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
             )
-        except (RuntimeError, OSError):
-            pass
+        except (RuntimeError, OSError) as exc:
+            logger.debug("Sound playback failed for '%s' (%s): %s", kind, wav_path, exc)
 
     def play_move(
         self,

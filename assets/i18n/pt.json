@@ -36,6 +36,7 @@
   "menu.help": "A&juda",
   "menu.help.guide": "Guia rápido…",
   "menu.help.shortcuts": "Atalhos e dicas…",
+  "menu.help.about": "Sobre…",
 
   "toolbar.title": "Ações rápidas",
   "toolbar.paste_pgn": "Colar PGN",
@@ -107,6 +108,7 @@
   "engine.job_failed_status": "Erro na análise da partida",
   "engine.loaded_db_fmt": "Carregada do banco ({count} posições · prof. {depth} · {engine})",
   "engine.loaded_db_status": "Revisão carregada do banco local (sem reexecutar Stockfish)",
+  "engine.save_db_err": "Aviso: não foi possível salvar a revisão no banco de dados local.",
 
   "board.accessible_name": "Tabuleiro de xadrez",
   "board.tooltip": "Clique ou arraste peças para explorar variantes; clique direito e arraste para desenhar setas.",
@@ -168,6 +170,7 @@
   "pgn.choose_prompt_fmt": "{count} partidas:",
   "pgn.open_title": "Abrir PGN",
   "pgn.open_filter": "PGN (*.pgn);;Todos (*)",
+  "pgn.open_err_title": "Erro ao abrir PGN",
   "pgn.export_title": "Exportar PGN anotado",
   "pgn.export_default_name": "partida_revisada.pgn",
   "pgn.export_filter": "PGN (*.pgn)",
@@ -229,6 +232,15 @@
   "settings.sound_enable": "Ativar sons de movimento, captura, roque, xeque, promoção e fim de jogo",
   "settings.sound_volume": "Volume:",
   "settings.sound_mute": "Silenciar",
+  "settings.sound_pack": "Pacote de sons:",
+  "settings.sound_pack_clean": "Madeira Limpa (Novo)",
+  "settings.sound_pack_classic": "Madeira Clássica (Antigo)",
+  "settings.capture_sound": "Som de captura:",
+  "settings.capture_sound_default": "Seguir pacote",
+  "settings.capture_sound_clean": "Novo (Limpo)",
+  "settings.capture_sound_classic": "Antigo (Clássico)",
+  "settings.sound_test": "Testar",
+  "settings.sound_test_capture": "Testar captura",
 
   "chesscom.title": "Importar partidas do Chess.com",
   "chesscom.user": "Usuário:",
@@ -433,7 +445,26 @@
 
   "variation.banner_fmt": "Explorando variante a partir do lance {move} — linha principal preservada",
   "variation.return_btn": "Voltar à linha principal",
-  "variation.return_tip": "Retornar à linha original da partida sem perder a análise",
+  "variation.return_tip": "Retornar à linha original da partida sem descartar as variantes",
+  "variation.ctx_promote": "Promover variante",
+  "variation.ctx_delete": "Excluir variante",
+  "variation.ctx_truncate": "Truncar a partir daqui",
+  "variation.empty_hint": "Jogue lances no tabuleiro ou carregue um PGN para ver a árvore de lances.",
+  "variation.save_err_fmt": "Aviso: não foi possível salvar as variantes ({err}).",
+
+  "about.title": "Sobre o Foxy Chess Analyzer",
+  "about.version_fmt": "v{version}",
+  "about.subtitle": "Analisador de xadrez gratuito e de código aberto para desktop com Stockfish.",
+  "about.copyright": "Copyright © 2026 FOXYZINHO-boop e Contribuidores do Foxy Chess Analyzer.",
+  "about.repo_label": "Código-fonte:",
+  "about.license_title": "LICENÇA",
+  "about.license_name": "GNU GPLv3",
+  "about.license_summary": "Este programa é software livre licenciado sob a GNU General Public License v3.0 (GPLv3). Você é livre para usar, estudar, compartilhar e modificar sob os termos da GPLv3.",
+  "about.show_license": "Mostrar licença GNU GPLv3 completa",
+  "about.hide_license": "Ocultar licença completa",
+  "about.license_missing": "Arquivo LICENSE completo não encontrado no diretório do aplicativo.",
+  "about.third_party_title": "CRÉDITOS DE TERCEIROS",
+  "about.third_party_body": "<b>Stockfish</b> (GNU GPLv3) · <b>python-chess</b> (GNU GPLv3) · <b>PySide6 / Qt</b> (LGPLv3) · <b>requests</b> (Apache-2.0) · <b>Peças cburnett</b> (BSD / GPL / GFDL) · <b>Aberturas ECO Lichess</b> (CC0 1.0).",
 
   "mistakes.title": "Revisar meus erros",
   "mistakes.subtitle": "Pratique posições em que você perdeu uma tática ou cometeu erro grave em partidas analisadas",
@@ -470,5 +501,233 @@
   "stats.col_opening": "Abertura",
   "stats.col_games": "Partidas",
   "stats.col_record": "V / E / D",
-  "stats.col_accuracy": "Precisão"
+  "stats.col_accuracy": "Precisão",
+
+  "coach.name": "Raposinha Coach",
+  "coach.best_was_fmt": "Melhor: {best}",
+  "coach.try_again": "Tentar de novo",
+  "coach.idle_hint": "Clique em qualquer lance para ver a explicação da Raposinha.",
+  "coach.variation_hint": "Explorando uma variação — o Stockfish ao vivo está analisando.",
+  "coach.eval_change_fmt": "{before} → {after}",
+
+  "coach.hung_undefended": "deixa {piece} em {sq} sem defesa",
+  "coach.hung_vulnerable": "deixa {piece} em {sq} vulnerável à captura",
+  "coach.cap_hanging_sq": "captura {piece} sem defesa em {sq}",
+  "coach.king_safety_drop": "expõe seu rei a um ataque perigoso",
+  "coach.king_safety_ref": "enfraquece a proteção do seu rei e convida {ref_san}",
+  "coach.allowed_passed_pawn": "permite um peão passado perigoso em {sq}",
+  "coach.allowed_passed_ref": "deixa o adversário avançar um peão passado perigoso com {ref_san}",
+  "coach.reason_allows_motif": "cai em {ref_san}, que {motif}",
+  "coach.reason_allows_mat_loss": "perde material após {pv}",
+  "coach.reason_misses_motif": "deixa passar {best}, que {motif}",
+  "coach.reason_misses_pv_motif": "perde {best}, preparando {pv_san} ({motif})",
+  "coach.reason_misses_mat_gain": "desperdiça um ganho concreto de material começando com {best}",
+
+  "coach.book_v0": "{san} é teoria padrão de abertura (base ECO).",
+  "coach.book_v1": "Direto do livro de aberturas — {san} é uma linha bem conhecida.",
+  "coach.book_v2": "Teoria sólida: {san} segue um caminho clássico de abertura.",
+
+  "coach.checkmate_v0": "Xeque-mate! {san} encerra a partida.",
+  "coach.checkmate_v1": "{san} aplica o golpe final — xeque-mate!",
+  "coach.checkmate_v2": "Fim de jogo! {san} fecha a partida com xeque-mate.",
+
+  "coach.brilliant_piece_v0": "Sacrifício brilhante de {piece} com {san}{detail}{extra}!",
+  "coach.brilliant_piece_v1": "Que achado! {san} é um sacrifício brilhante de {piece}{detail}{extra}.",
+  "coach.brilliant_piece_v2": "Lindo golpe — {san} oferece um sacrifício brilhante de {piece}{detail}{extra}!",
+
+  "coach.brilliant_exchange_v0": "Sacrifício brilhante de qualidade com {san}{detail}{extra}!",
+  "coach.brilliant_exchange_v1": "Corajoso e preciso! {san} é um sacrifício brilhante de qualidade{detail}{extra}.",
+  "coach.brilliant_exchange_v2": "Classe pura — {san} entrega um sacrifício brilhante de qualidade{detail}{extra}!",
+
+  "coach.brilliant_passive_v0": "Sacrifício brilhante! {san} deixa {piece} em oferta{detail}{extra}.",
+  "coach.brilliant_passive_v1": "Sem medo! {san} é um sacrifício brilhante deixando {piece} em jogo{detail}{extra}.",
+  "coach.brilliant_passive_v2": "Que visão! {san} ignora a ameaça sobre {piece} num sacrifício brilhante{detail}{extra}.",
+
+  "coach.great_mate_v0": "Lance decisivo! {san} é o único lance que força xeque-mate em {moves}.",
+  "coach.great_mate_v1": "Na mosca — {san} é o único caminho para mate forçado em {moves}.",
+  "coach.great_mate_v2": "Precisão cirúrgica! {san} força xeque-mate em {moves}.",
+
+  "coach.great_draw_v0": "Afiado! {san} é o único lance que segura o empate.",
+  "coach.great_draw_v1": "Defesa decisiva — {san} é o único recurso que mantém a igualdade.",
+  "coach.great_draw_v2": "Bela salvada! Qualquer outro lance perde, mas {san} segura o empate.",
+
+  "coach.great_draw_motif_v0": "Defesa afiada! {san} segura o empate porque {motif}.",
+  "coach.great_draw_motif_v1": "Recurso único: {san} {motif}, sendo a única forma de manter o jogo empatado.",
+  "coach.great_draw_motif_v2": "Grande achado! {san} segura o empate e {motif}.",
+
+  "coach.great_win_v0": "Na mosca! {san} é o único lance que mantém sua vantagem decisiva.",
+  "coach.great_win_v1": "Cirúrgico! {san} é o único caminho para preservar a vitória nas mãos.",
+  "coach.great_win_v2": "Escolha afiada — só {san} mantém a posição ganha.",
+
+  "coach.great_win_motif_v0": "Na mosca! {san} mantém a vitória porque {motif}.",
+  "coach.great_win_motif_v1": "Lance único cirúrgico: {san} {motif}, preservando a vantagem decisiva.",
+  "coach.great_win_motif_v2": "Grande achado! {san} é o único lance vencedor e {motif}.",
+
+  "coach.great_def_motif_v0": "Defesa única precisa: {san} {motif}.",
+  "coach.great_def_motif_v1": "Recurso decisivo — {san} {motif}, mantendo você vivo na partida.",
+  "coach.great_def_motif_v2": "Ótima defesa única: {san} {motif}.",
+
+  "coach.great_atk_motif_v0": "Lance único afiado: {san} {motif}.",
+  "coach.great_atk_motif_v1": "Grande achado! {san} {motif}, muito mais forte que as alternativas.",
+  "coach.great_atk_motif_v2": "Em cheio — {san} é o lance crítico e {motif}.",
+
+  "coach.great_pv_motif_v0": "Lance único afiado: {san} prepara {pv_san}, que {motif}.",
+  "coach.great_pv_motif_v1": "Bela visão! {san} arma {pv_san} ({motif}).",
+  "coach.great_pv_motif_v2": "Lance crítico: {san} abre caminho para {pv_san}, que {motif}.",
+
+  "coach.great_pv_mat_v0": "Lance único afiado! {san} garante ganho de material na sequência.",
+  "coach.great_pv_mat_v1": "Grande achado — {san} é o único lance que assegura vantagem material.",
+  "coach.great_pv_mat_v2": "Precisão pura: {san} ganha material na linha principal do Stockfish.",
+
+  "coach.great_def_save_v0": "Defesa decisiva {phase_in}: {san} salva a posição onde outros lances perdem.",
+  "coach.great_def_save_v1": "Ótimo instinto defensivo! {san} é o único lance que aguenta {phase_in}.",
+  "coach.great_def_save_v2": "Defesa exata {phase_in} — só {san} mantém a posição de pé.",
+
+  "coach.great_keep_adv_v0": "Escolha afiada {phase_in}: {san} é o único lance que sustenta sua vantagem.",
+  "coach.great_keep_adv_v1": "Grande achado {phase_in}! {san} segura a vantagem enquanto outras opções escorregam.",
+  "coach.great_keep_adv_v2": "Jogo preciso {phase_in} — só {san} mantém o controle.",
+
+  "coach.keeps_mate_v0": "{san} mantém o xeque-mate forçado em {moves} nos trilhos.",
+  "coach.keeps_mate_v1": "Cirúrgico — {san} segue firme no caminho do mate em {moves}.",
+  "coach.keeps_mate_v2": "Arremate limpo: {san} preserva o mate forçado em {moves}.",
+
+  "coach.best_motif_v0": "Melhor lance! {san} {motif}.",
+  "coach.best_motif_v1": "Na mosca — {san} {motif}.",
+  "coach.best_motif_v2": "Escolha limpa: {san} {motif}.",
+
+  "coach.best_pv_motif_v0": "Lance forte: {san} prepara {pv_san}, que {motif}.",
+  "coach.best_pv_motif_v1": "Belo plano — {san} arma {pv_san} ({motif}).",
+  "coach.best_pv_motif_v2": "Ideia afiada: {san} mira {pv_san}, que {motif}.",
+
+  "coach.best_pv_mat_v0": "Melhor lance — {san} segue a linha principal ganhando material.",
+  "coach.best_pv_mat_v1": "Na mosca! {san} leva direto a um ganho concreto de material.",
+  "coach.best_pv_mat_v2": "Cálculo limpo: {san} garante vantagem material na sequência.",
+
+  "coach.best_endgame_v0": "Técnica limpa de final — {san} é a principal escolha do Stockfish.",
+  "coach.best_endgame_v1": "Jogo preciso no final! {san} acompanha o melhor lance do motor.",
+  "coach.best_endgame_v2": "Precisão de manual no final com {san}.",
+
+  "coach.best_v0": "{san} acompanha a principal recomendação do Stockfish.",
+  "coach.best_v1": "Na mosca — {san} é o lance mais forte da posição.",
+  "coach.best_v2": "Melhor lance! {san} mantém a posição no máximo de precisão.",
+
+  "coach.excellent_motif_v0": "Lance forte — {san} {motif}.",
+  "coach.excellent_motif_v1": "Boa escolha: {san} {motif}.",
+  "coach.excellent_motif_v2": "Muito sólido! {san} {motif}.",
+
+  "coach.excellent_alt_v0": "Ótimo lance com {san}; {best} era só um fio mais afiado.",
+  "coach.excellent_alt_v1": "Jogo sólido! {san} fica bem perto da primeira linha ({best}).",
+  "coach.excellent_alt_v2": "{san} é quase tão forte quanto a escolha principal do Stockfish, {best}.",
+
+  "coach.excellent_v0": "Lance muito preciso {phase_in} com {san}.",
+  "coach.excellent_v1": "Escolha limpa e forte {phase_in} — {san} mantém sua posição saudável.",
+  "coach.excellent_v2": "{san} é um lance confiável e de alta precisão {phase_in}.",
+
+  "coach.good_motif_v0": "Escolha jogável: {san} {motif}.",
+  "coach.good_motif_v1": "Ideia sólida — {san} {motif}.",
+  "coach.good_motif_v2": "Lance razoável: {san} {motif}.",
+
+  "coach.good_alt_v0": "{san} é um lance jogável, mas {best} mantinha um pouco mais de pressão.",
+  "coach.good_alt_v1": "Escolha sólida com {san}; o Stockfish preferia ligeiramente {best}.",
+  "coach.good_alt_v2": "{san} cumpre bem o papel, embora {best} fosse um pouco mais ambicioso.",
+
+  "coach.good_v0": "{san} é um lance sólido e jogável {phase_in}.",
+  "coach.good_v1": "Jogo equilibrado {phase_in} — {san} mantém tudo sob controle.",
+  "coach.good_v2": "{san} sustenta bem a posição {phase_in}.",
+
+  "coach.allows_mate_v0": "Ai! {san} entra em xeque-mate forçado em {moves}.",
+  "coach.allows_mate_v1": "{san} permite xeque-mate forçado em {moves}.",
+  "coach.allows_mate_v2": "Atenção! Após {san}, o adversário tem mate forçado em {moves}.",
+
+  "coach.allows_mate_best_v0": "Ai! {san} permite xeque-mate forçado em {moves}. {best} era necessário para resistir.",
+  "coach.allows_mate_best_v1": "{san} entra em mate forçado em {moves}; {best} evitava a rede de mate.",
+  "coach.allows_mate_best_v2": "Deslize fatal: {san} permite mate em {moves}. {best} mantinha o rei seguro.",
+
+  "coach.misses_mate_v0": "Passou perto! {san} desperdiça xeque-mate forçado em {moves} com {best}.",
+  "coach.misses_mate_v1": "Arremate perdido: {best} forçava mate em {moves}, mas {san} dá sobrevida ao adversário.",
+  "coach.misses_mate_v2": "Você tinha mate forçado em {moves} jogando {best} em vez de {san}.",
+
+  "coach.misses_mate_nobest_v0": "{san} deixa escapar um xeque-mate forçado em {moves}.",
+  "coach.misses_mate_nobest_v1": "Havia um mate forçado em {moves} no tabuleiro antes de {san}.",
+  "coach.misses_mate_nobest_v2": "Arremate desperdiçado: {san} abre mão de um mate forçado em {moves}.",
+
+  "coach.inacc_winning_v0": "Você tinha uma opção mais forte com {best}, mas segue vencendo com folga.",
+  "coach.inacc_winning_v1": "{san} não é o mais afiado — {best} era mais limpo, mas você continua no controle.",
+  "coach.inacc_winning_v2": "Pequeno deslize: {best} pressionava mais, porém sua vitória segue bem encaminhada.",
+
+  "coach.inacc_winning_nobest_v0": "{san} é um pouco impreciso, mas você segue vencendo com tranquilidade.",
+  "coach.inacc_winning_nobest_v1": "Não foi a escolha mais cirúrgica, mas sua vantagem decisiva segue segura após {san}.",
+  "coach.inacc_winning_nobest_v2": "{san} cede um pouquinho de precisão, mas você continua muito à frente.",
+
+  "coach.inacc_winning_reason_v0": "{san} {reason}, mas você ainda vence com folga. {best} era mais limpo.",
+  "coach.inacc_winning_reason_v1": "Cuidado: {san} {reason}, embora você siga claramente ganho — {best} mantinha o domínio.",
+  "coach.inacc_winning_reason_v2": "{san} {reason}; você ainda está vencendo, mas {best} fechava a porta mais rápido.",
+
+  "coach.flip_hung_v0": "Ai! {san} {hung}, virando uma posição boa para o lado do adversário.",
+  "coach.flip_hung_v1": "{san} {hung} — erro grave que vira a partida.",
+  "coach.flip_hung_v2": "Pena! {san} {hung}, entregando o jogo ao adversário.",
+
+  "coach.flip_reason_v0": "{san} {reason}, virando a partida a favor do adversário.",
+  "coach.flip_reason_v1": "Virada custosa: {san} {reason}, comprometendo uma posição promissora.",
+  "coach.flip_reason_v2": "Ai — {san} {reason}, passando a iniciativa e a vantagem para o adversário.",
+
+  "coach.flip_eval_v0": "{san} vira a partida, passando a vantagem ao adversário.",
+  "coach.flip_eval_v1": "Grande virada: {san} faz a avaliação virar a favor do adversário.",
+  "coach.flip_eval_v2": "Deslize custoso — {san} entrega uma posição superior.",
+
+  "coach.blunder_hung_v0": "Cuidado! {san} {hung}.",
+  "coach.blunder_hung_v1": "Ai — {san} {hung}.",
+  "coach.blunder_hung_v2": "{san} {hung}, entregando material de graça.",
+
+  "coach.miss_reason_v0": "Chance perdida: {san} {reason}.",
+  "coach.miss_reason_v1": "Dava para conseguir mais aqui — {san} {reason}.",
+  "coach.miss_reason_v2": "Oportunidade escapou: {san} {reason}.",
+
+  "coach.miss_eval_v0": "{san} deixa escapar uma grande vantagem {phase_in}.",
+  "coach.miss_eval_v1": "Oportunidade perdida {phase_in}: {san} devolve uma vantagem clara.",
+  "coach.miss_eval_v2": "Dava para apertar bem mais {phase_in} — {san} alivia a pressão.",
+
+  "coach.blunder_reason_v0": "Erro grave custoso: {san} {reason}.",
+  "coach.blunder_reason_v1": "Ai — {san} {reason}.",
+  "coach.blunder_reason_v2": "{san} complica a partida porque {reason}.",
+
+  "coach.mistake_reason_v0": "{san} é um erro — {reason}.",
+  "coach.mistake_reason_v1": "Cuidado: {san} {reason}.",
+  "coach.mistake_reason_v2": "Tropeço: {san} {reason}.",
+
+  "coach.inaccuracy_reason_v0": "Leve imprecisão: {san} {reason}.",
+  "coach.inaccuracy_reason_v1": "{san} é um pouco impreciso — {reason}.",
+  "coach.inaccuracy_reason_v2": "Pequeno deslize: {san} {reason}.",
+
+  "coach.blunder_eval_v0": "{san} prejudica bastante sua posição {phase_in}.",
+  "coach.blunder_eval_v1": "Queda forte {phase_in}: {san} vira a avaliação contra você.",
+  "coach.blunder_eval_v2": "Erro duro {phase_in} — {san} dá grande vantagem ao adversário.",
+
+  "coach.mistake_eval_v0": "{san} enfraquece sua posição {phase_in}.",
+  "coach.mistake_eval_v1": "Deslize perceptível {phase_in}: {san} muda a avaliação contra você.",
+  "coach.mistake_eval_v2": "{san} cede terreno {phase_in}.",
+
+  "coach.inaccuracy_eval_v0": "{san} é uma leve imprecisão {phase_in}.",
+  "coach.inaccuracy_eval_v1": "Pequeno deslize {phase_in}: {san} inclina a avaliação para o adversário.",
+  "coach.inaccuracy_eval_v2": "{san} dá um pouco de folga ao adversário {phase_in}.",
+
+  "coach.better_was_eval_v0": "{base} Melhor era {best}.",
+  "coach.better_was_eval_v1": "{base} O Stockfish preferia {best}.",
+  "coach.better_was_eval_v2": "{base} {best} era mais forte aqui.",
+
+  "coach.better_was_simple_v0": "{base} {best} era a escolha mais forte.",
+  "coach.better_was_simple_v1": "{base} O Stockfish preferia {best} aqui.",
+  "coach.better_was_simple_v2": "{base} Melhor era {best}.",
+
+  "coach.better_was_pv_v0": "{base} Melhor era {pv}.",
+  "coach.better_was_pv_v1": "{base} Linha mais forte: {pv}.",
+  "coach.better_was_pv_v2": "{base} O Stockfish apontava {pv}.",
+
+  "coach.better_keeps_win_v0": "{base} {best} mantinha você na frente.",
+  "coach.better_keeps_win_v1": "{base} {best} era o caminho para continuar por cima.",
+  "coach.better_keeps_win_v2": "{base} Jogar {best} preservava sua vantagem.",
+
+  "coach.better_was_motif_v0": "{base} Melhor era {best}, que {motif}.",
+  "coach.better_was_motif_v1": "{base} {best} era mais forte aqui, pois {motif}.",
+  "coach.better_was_motif_v2": "{base} Em vez disso, {best} {motif}."
 }

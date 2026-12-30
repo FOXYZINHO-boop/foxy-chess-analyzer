@@ -36,6 +36,7 @@
   "menu.help": "帮助(&H)",
   "menu.help.guide": "快速指南…",
   "menu.help.shortcuts": "快捷键与提示…",
+  "menu.help.about": "关于…",
 
   "toolbar.title": "快捷操作",
   "toolbar.paste_pgn": "粘贴 PGN",
@@ -107,6 +108,7 @@
   "engine.job_failed_status": "对局分析出错",
   "engine.loaded_db_fmt": "已从数据库加载（{count} 个局面 · 深度 {depth} · {engine}）",
   "engine.loaded_db_status": "已从本地数据库加载复盘（无需重新运行 Stockfish）",
+  "engine.save_db_err": "警告：无法将复盘结果保存到本地数据库。",
 
   "board.accessible_name": "国际象棋棋盘",
   "board.tooltip": "点击或拖动棋子试演变化；右键拖动绘制箭头。",
@@ -168,6 +170,7 @@
   "pgn.choose_prompt_fmt": "共 {count} 盘对局：",
   "pgn.open_title": "打开 PGN",
   "pgn.open_filter": "PGN 文件 (*.pgn);;所有文件 (*)",
+  "pgn.open_err_title": "打开 PGN 出错",
   "pgn.export_title": "导出带注释的 PGN",
   "pgn.export_default_name": "reviewed_game.pgn",
   "pgn.export_filter": "PGN 文件 (*.pgn)",
@@ -229,6 +232,15 @@
   "settings.sound_enable": "启用走子、吃子、易位、将军、升变与终局音效",
   "settings.sound_volume": "音量：",
   "settings.sound_mute": "静音",
+  "settings.sound_pack": "音效包：",
+  "settings.sound_pack_clean": "清脆木音（新版）",
+  "settings.sound_pack_classic": "经典木音（旧版）",
+  "settings.capture_sound": "吃子音效：",
+  "settings.capture_sound_default": "跟随音效包",
+  "settings.capture_sound_clean": "新版（清脆）",
+  "settings.capture_sound_classic": "旧版（经典）",
+  "settings.sound_test": "试听",
+  "settings.sound_test_capture": "试听吃子",
 
   "chesscom.title": "从 Chess.com 导入对局",
   "chesscom.user": "用户名：",
@@ -433,7 +445,26 @@
 
   "variation.banner_fmt": "正在试演第 {move} 步起的分支变化 — 主线已保留",
   "variation.return_btn": "返回主线",
-  "variation.return_tip": "返回原始对局主线且不丢失分析数据",
+  "variation.return_tip": "返回原始对局主线且不丢弃已添加的分支变化",
+  "variation.ctx_promote": "提升分支",
+  "variation.ctx_delete": "删除分支",
+  "variation.ctx_truncate": "从此步截断",
+  "variation.empty_hint": "在棋盘上行棋或加载 PGN 以查看着法变化树。",
+  "variation.save_err_fmt": "警告：无法保存分支变化（{err}）。",
+
+  "about.title": "关于 Foxy Chess Analyzer",
+  "about.version_fmt": "v{version}",
+  "about.subtitle": "基于 Stockfish 的免费开源桌面国际象棋复盘分析工具。",
+  "about.copyright": "版权所有 © 2026 FOXYZINHO-boop 及 Foxy Chess Analyzer 贡献者。",
+  "about.repo_label": "源代码：",
+  "about.license_title": "许可证",
+  "about.license_name": "GNU GPLv3",
+  "about.license_summary": "本程序为自由软件，遵循 GNU 通用公共许可证第 3.0 版（GPLv3）。您可以依据 GPLv3 条款自由使用、学习、分享和修改本软件。",
+  "about.show_license": "查看完整 GNU GPLv3 许可证",
+  "about.hide_license": "隐藏完整许可证",
+  "about.license_missing": "在应用程序目录中未找到完整的 LICENSE 文件。",
+  "about.third_party_title": "第三方开源致谢",
+  "about.third_party_body": "<b>Stockfish</b> (GNU GPLv3) · <b>python-chess</b> (GNU GPLv3) · <b>PySide6 / Qt</b> (LGPLv3) · <b>requests</b> (Apache-2.0) · <b>cburnett 棋子</b> (BSD / GPL / GFDL) · <b>Lichess ECO 开局库</b> (CC0 1.0)。",
 
   "mistakes.title": "错题复盘训练",
   "mistakes.subtitle": "针对已分析对局中错失战术或严重漏着的局面进行专项练习",
@@ -470,5 +501,233 @@
   "stats.col_opening": "开局",
   "stats.col_games": "对局数",
   "stats.col_record": "胜 / 和 / 负",
-  "stats.col_accuracy": "精准度"
+  "stats.col_accuracy": "精准度",
+
+  "coach.name": "小狐狸教练",
+  "coach.best_was_fmt": "最佳：{best}",
+  "coach.try_again": "再试一次",
+  "coach.idle_hint": "点击任意一步着法，听听小狐狸对局面的点评。",
+  "coach.variation_hint": "正在探索分支变化 — Stockfish 实时分析中。",
+  "coach.eval_change_fmt": "{before} → {after}",
+
+  "coach.hung_undefended": "让 {sq} 格上的{piece}处于无保护状态",
+  "coach.hung_vulnerable": "让 {sq} 格上的{piece}暴露在被吃风险中",
+  "coach.cap_hanging_sq": "吃掉 {sq} 格上无保护的{piece}",
+  "coach.king_safety_drop": "使己方王暴露在危险攻势下",
+  "coach.king_safety_ref": "削弱了王城防线，给了对手 {ref_san} 的进攻机会",
+  "coach.allowed_passed_pawn": "允许对手在 {sq} 格形成危险的通路兵",
+  "coach.allowed_passed_ref": "让对手通过 {ref_san} 推进危险的通路兵",
+  "coach.reason_allows_motif": "撞上对手的 {ref_san}，从而{motif}",
+  "coach.reason_allows_mat_loss": "在 {pv} 之后会损失子力",
+  "coach.reason_misses_motif": "错失 {best}，该着可{motif}",
+  "coach.reason_misses_pv_motif": "错失 {best}，原本可铺垫 {pv_san}（{motif}）",
+  "coach.reason_misses_mat_gain": "错失从 {best} 开始的实质性得子机会",
+
+  "coach.book_v0": "{san} 是标准开局定式（ECO 开局库）。",
+  "coach.book_v1": "正宗开局理论 — {san} 是广为人知的定式着法。",
+  "coach.book_v2": "稳健定式：{san} 遵循经典开局变化。",
+
+  "coach.checkmate_v0": "将杀！{san} 终结了对局。",
+  "coach.checkmate_v1": "{san} 给出致命一击 — 将杀！",
+  "coach.checkmate_v2": "对局结束！{san} 干净利落地将杀对手。",
+
+  "coach.brilliant_piece_v0": "{san} 精彩的弃{piece}妙手{detail}{extra}！",
+  "coach.brilliant_piece_v1": "精彩发现！{san} 是一步弃{piece}妙手{detail}{extra}。",
+  "coach.brilliant_piece_v2": "惊艳构思 — {san} 主动弃掉{piece}{detail}{extra}！",
+
+  "coach.brilliant_exchange_v0": "{san} 精彩的弃半子妙手{detail}{extra}！",
+  "coach.brilliant_exchange_v1": "大胆而精彩！{san} 主动弃掉半子{detail}{extra}。",
+  "coach.brilliant_exchange_v2": "极具格调的弃半子战术 {san}{detail}{extra}！",
+
+  "coach.brilliant_passive_v0": "精彩弃子！{san} 主动将{piece}置于受攻位置{detail}{extra}。",
+  "coach.brilliant_passive_v1": "无畏行棋 — {san} 献出{piece}{detail}{extra}！",
+  "coach.brilliant_passive_v2": "绝佳视野！{san} 无视对{piece}的威胁{detail}{extra}。",
+
+  "coach.great_mate_v0": "关键妙招！{san} 是唯一能在 {moves} 内强制将杀的着法。",
+  "coach.great_mate_v1": "精准无误 — {san} 是通向 {moves} 步强制杀棋的唯一路径。",
+  "coach.great_mate_v2": "手术刀般的精准！{san} 在 {moves} 内强制将杀。",
+
+  "coach.great_draw_v0": "敏锐！{san} 是唯一能守住和棋的着法。",
+  "coach.great_draw_v1": "关键防守 — 只有 {san} 能维持局面平衡。",
+  "coach.great_draw_v2": "精彩挽救！其他着法均告失败，唯有 {san} 守住和棋。",
+
+  "coach.great_draw_motif_v0": "敏锐自救！{san} 守住了和棋，因为它{motif}。",
+  "coach.great_draw_motif_v1": "唯一防守资源：{san} {motif}，这是维持均势的唯一方式。",
+  "coach.great_draw_motif_v2": "精彩发现！{san} 守住和棋并{motif}。",
+
+  "coach.great_win_v0": "精准命中！{san} 是唯一能保持胜势的着法。",
+  "coach.great_win_v1": "冷静果断！只有 {san} 能稳守决定性优势。",
+  "coach.great_win_v2": "犀利选择 — 唯有 {san} 将胜利牢牢握在手中。",
+
+  "coach.great_win_motif_v0": "精准命中！{san} 保住了胜势，因为它{motif}。",
+  "coach.great_win_motif_v1": "关键唯一着：{san} {motif}，牢牢保持胜势。",
+  "coach.great_win_motif_v2": "精彩发现！{san} 是唯一制胜着法，且{motif}。",
+
+  "coach.great_def_motif_v0": "精准唯一防守：{san} {motif}。",
+  "coach.great_def_motif_v1": "救命妙招 — {san} {motif}，成功稳住阵脚。",
+  "coach.great_def_motif_v2": "出色的唯一防守：{san} {motif}。",
+
+  "coach.great_atk_motif_v0": "犀利唯一着：{san} {motif}。",
+  "coach.great_atk_motif_v1": "精彩发现！{san} {motif}，远强于其他选择。",
+  "coach.great_atk_motif_v2": "直击要害 — {san} 是关键着法，并且{motif}。",
+
+  "coach.great_pv_motif_v0": "犀利唯一着：{san} 为 {pv_san} 做好铺垫，从而{motif}。",
+  "coach.great_pv_motif_v1": "远见卓识！{san} 提前准备了 {pv_san}（{motif}）。",
+  "coach.great_pv_motif_v2": "关键着法：{san} 为 {pv_san} 扫清道路，从而{motif}。",
+
+  "coach.great_pv_mat_v0": "犀利唯一着！{san} 在后续变化中锁定子力收益。",
+  "coach.great_pv_mat_v1": "精彩发现 — 只有 {san} 能在后续确保物质优势。",
+  "coach.great_pv_mat_v2": "冷静计算：{san} 沿 Stockfish 最佳线赢得子力。",
+
+  "coach.great_def_save_v0": "{phase_in}的关键防守：{san} 在其他选择均告失败时挽救了局面。",
+  "coach.great_def_save_v1": "出色的防守直觉！{san} 是{phase_in}唯一顶住压力的着法。",
+  "coach.great_def_save_v2": "{phase_in}的精准防守 — 只有 {san} 让局面保持稳固。",
+
+  "coach.great_keep_adv_v0": "{phase_in}的犀利选择：只有 {san} 能保持您的优势。",
+  "coach.great_keep_adv_v1": "{phase_in}的精彩发现！{san} 稳住优势，而其他选择都会走软。",
+  "coach.great_keep_adv_v2": "{phase_in}的精准行棋 — 唯有 {san} 牢牢掌控局面。",
+
+  "coach.keeps_mate_v0": "{san} 稳步推进，保持 {moves} 内强制将杀。",
+  "coach.keeps_mate_v1": "冷静准确 — {san} 紧扣 {moves} 步杀棋路线。",
+  "coach.keeps_mate_v2": "干净收官：{san} 维持 {moves} 内强制将杀。",
+
+  "coach.best_motif_v0": "最佳着法！{san} {motif}。",
+  "coach.best_motif_v1": "精准命中 — {san} {motif}。",
+  "coach.best_motif_v2": "干净利落：{san} {motif}。",
+
+  "coach.best_pv_motif_v0": "强力着法：{san} 为 {pv_san} 做好铺垫，从而{motif}。",
+  "coach.best_pv_motif_v1": "好计划 — {san} 酝酿着 {pv_san}（{motif}）。",
+  "coach.best_pv_motif_v2": "犀利构思：{san} 瞄准 {pv_san}，从而{motif}。",
+
+  "coach.best_pv_mat_v0": "最佳着法 — {san} 沿首选路线赢得子力。",
+  "coach.best_pv_mat_v1": "精准命中！{san} 直接导向实质性的子力收益。",
+  "coach.best_pv_mat_v2": "清晰计算：{san} 在变化中确立子力优势。",
+
+  "coach.best_endgame_v0": "干净的残局技术 — {san} 是 Stockfish 的首选着法。",
+  "coach.best_endgame_v1": "精准残局！{san} 与引擎的最佳推荐一致。",
+  "coach.best_endgame_v2": "教科书般的残局精准度：{san}。",
+
+  "coach.best_v0": "{san} 与 Stockfish 的首选推荐完全一致。",
+  "coach.best_v1": "精准命中 — {san} 是当前局面的最强着法。",
+  "coach.best_v2": "最佳着法！{san} 让局面保持最高精准度。",
+
+  "coach.excellent_motif_v0": "强力着法 — {san} {motif}。",
+  "coach.excellent_motif_v1": "不错的选择：{san} {motif}。",
+  "coach.excellent_motif_v2": "非常稳健！{san} {motif}。",
+
+  "coach.excellent_alt_v0": "{san} 非常强力；{best} 只是略微更锐利一点。",
+  "coach.excellent_alt_v1": "稳健好棋！{san} 紧贴首选路线（{best}）。",
+  "coach.excellent_alt_v2": "{san} 几乎与 Stockfish 的首选 {best} 同样强力。",
+
+  "coach.excellent_v0": "{phase_in}非常精准的一步：{san}。",
+  "coach.excellent_v1": "{phase_in}干净有力的选择 — {san} 让局面保持健康。",
+  "coach.excellent_v2": "{san} 是{phase_in}可靠且高精准度的着法。",
+
+  "coach.good_motif_v0": "可行选择：{san} {motif}。",
+  "coach.good_motif_v1": "稳健思路 — {san} {motif}。",
+  "coach.good_motif_v2": "合理着法：{san} {motif}。",
+
+  "coach.good_alt_v0": "{san} 是合理的选择，不过 {best} 能多保留一点优势。",
+  "coach.good_alt_v1": "{san} 稳健可行；Stockfish 略微更偏好 {best}。",
+  "coach.good_alt_v2": "{san} 完成了任务，而 {best} 更具进取心。",
+
+  "coach.good_v0": "{san} 是{phase_in}稳健可行的着法。",
+  "coach.good_v1": "{phase_in}平稳行棋 — {san} 保持局面受控。",
+  "coach.good_v2": "{san} {phase_in}稳妥地维持了局面。",
+
+  "coach.allows_mate_v0": "哎呀 — {san} 走入了 {moves} 内被强制将杀的局面。",
+  "coach.allows_mate_v1": "{san} 允许对手在 {moves} 内强制将杀。",
+  "coach.allows_mate_v2": "小心！走完 {san} 后，对手有 {moves} 步强制杀棋。",
+
+  "coach.allows_mate_best_v0": "哎呀 — {san} 允许对手在 {moves} 内强制将杀，需要走 {best} 才能顶住。",
+  "coach.allows_mate_best_v1": "{san} 落入 {moves} 步杀网；{best} 原本能防住杀棋。",
+  "coach.allows_mate_best_v2": "致命漏着：{san} 允许 {moves} 步杀棋，{best} 才能护住王。",
+
+  "coach.misses_mate_v0": "就差一点！{san} 错失了用 {best} 在 {moves} 内强制将杀的机会。",
+  "coach.misses_mate_v1": "错失绝杀：{best} 可在 {moves} 内强制将杀，而 {san} 放过了对手。",
+  "coach.misses_mate_v2": "原本走 {best} 就能在 {moves} 内强制将杀，而不是 {san}。",
+
+  "coach.misses_mate_nobest_v0": "{san} 让一步 {moves} 内的强制将杀溜走了。",
+  "coach.misses_mate_nobest_v1": "走 {san} 之前，棋盘上原本有 {moves} 步强制杀棋。",
+  "coach.misses_mate_nobest_v2": "错失收官：{san} 放弃了 {moves} 内强制将杀。",
+
+  "coach.inacc_winning_v0": "走 {best} 会更强，不过您依然稳握胜势。",
+  "coach.inacc_winning_v1": "{san} 不够犀利 — {best} 更干净，但您仍然牢牢掌控局面。",
+  "coach.inacc_winning_v2": "小瑕疵：{best} 施压更狠，但您的胜势依旧稳固。",
+
+  "coach.inacc_winning_nobest_v0": "{san} 略有不精确，但您仍然轻松占优。",
+  "coach.inacc_winning_nobest_v1": "不算最干脆的选择，但走完 {san} 后胜势依然安全。",
+  "coach.inacc_winning_nobest_v2": "{san} 略微损失了一点精准度，但您依旧大幅领先。",
+
+  "coach.inacc_winning_reason_v0": "{san} {reason}，但您仍然稳操胜券。{best} 会更干脆。",
+  "coach.inacc_winning_reason_v1": "注意：{san} {reason}，不过您依然明显胜势 — {best} 更稳控局面。",
+  "coach.inacc_winning_reason_v2": "{san} {reason}；您仍处于胜势，但 {best} 能更快锁定胜局。",
+
+  "coach.flip_hung_v0": "哎呀！{san} {hung}，把好局拱手让给了对手。",
+  "coach.flip_hung_v1": "{san} {hung} — 一次代价沉重的漏着，直接逆转了局势。",
+  "coach.flip_hung_v2": "太可惜了：{san} {hung}，将局面主导权交给了对手。",
+
+  "coach.flip_reason_v0": "{san} {reason}，局势就此反转偏向对手。",
+  "coach.flip_reason_v1": "代价沉重的反转：{san} {reason}，葬送了大好局面。",
+  "coach.flip_reason_v2": "哎呀 — {san} {reason}，把势头和优势都让给了对手。",
+
+  "coach.flip_eval_v0": "{san} 逆转了局势，将优势交给了对手。",
+  "coach.flip_eval_v1": "大幅反转：{san} 让局面评估明显倒向对手。",
+  "coach.flip_eval_v2": "代价高昂的失误 — {san} 丢掉了优势局面。",
+
+  "coach.blunder_hung_v0": "小心！{san} {hung}。",
+  "coach.blunder_hung_v1": "哎呀 — {san} {hung}。",
+  "coach.blunder_hung_v2": "{san} {hung}，白白送出子力。",
+
+  "coach.miss_reason_v0": "错失良机：{san} {reason}。",
+  "coach.miss_reason_v1": "这里原本更有机会 — {san} {reason}。",
+  "coach.miss_reason_v2": "良机溜走：{san} {reason}。",
+
+  "coach.miss_eval_v0": "{san} {phase_in}错失了明显优势。",
+  "coach.miss_eval_v1": "{phase_in}错失良机：{san} 交回了原本清晰的优势。",
+  "coach.miss_eval_v2": "{phase_in}本可更积极施压 — {san} 放松了压力。",
+
+  "coach.blunder_reason_v0": "严重漏着：{san} {reason}。",
+  "coach.blunder_reason_v1": "哎呀 — {san} {reason}。",
+  "coach.blunder_reason_v2": "{san} 陷入麻烦，因为它{reason}。",
+
+  "coach.mistake_reason_v0": "{san} 是一步失误 — 它{reason}。",
+  "coach.mistake_reason_v1": "小心：{san} {reason}。",
+  "coach.mistake_reason_v2": "出现失误：{san} {reason}。",
+
+  "coach.inaccuracy_reason_v0": "轻微不精确：{san} {reason}。",
+  "coach.inaccuracy_reason_v1": "{san} 略显不精确 — 它{reason}。",
+  "coach.inaccuracy_reason_v2": "小瑕疵：{san} {reason}。",
+
+  "coach.blunder_eval_v0": "{san} {phase_in}严重损害了您的局面。",
+  "coach.blunder_eval_v1": "{phase_in}大幅下滑：{san} 让局面评估急剧恶化。",
+  "coach.blunder_eval_v2": "{phase_in}严重漏着 — {san} 给了对手巨大优势。",
+
+  "coach.mistake_eval_v0": "{san} {phase_in}削弱了您的局面。",
+  "coach.mistake_eval_v1": "{phase_in}明显失误：{san} 让评估明显倒向对手。",
+  "coach.mistake_eval_v2": "{san} {phase_in}让出了局面主动权。",
+
+  "coach.inaccuracy_eval_v0": "{san} 是{phase_in}的一步轻微不精确。",
+  "coach.inaccuracy_eval_v1": "{phase_in}小失误：{san} 让评估略微偏向对手。",
+  "coach.inaccuracy_eval_v2": "{san} {phase_in}给了对手一些喘息空间。",
+
+  "coach.better_was_eval_v0": "{base} 更好的是 {best}。",
+  "coach.better_was_eval_v1": "{base} Stockfish 更推荐 {best}。",
+  "coach.better_was_eval_v2": "{base} 这里 {best} 更强。",
+
+  "coach.better_was_simple_v0": "{base} {best} 是更强的选择。",
+  "coach.better_was_simple_v1": "{base} Stockfish 这里更偏好 {best}。",
+  "coach.better_was_simple_v2": "{base} 更好的是 {best}。",
+
+  "coach.better_was_pv_v0": "{base} 更好的是 {pv}。",
+  "coach.better_was_pv_v1": "{base} 更强路线：{pv}。",
+  "coach.better_was_pv_v2": "{base} Stockfish 更看好 {pv}。",
+
+  "coach.better_keeps_win_v0": "{base} 走 {best} 才能稳居上风。",
+  "coach.better_keeps_win_v1": "{base} {best} 是保持领先的正确方式。",
+  "coach.better_keeps_win_v2": "{base} 走 {best} 可以守住您的优势。",
+
+  "coach.better_was_motif_v0": "{base} 更好的是 {best}，该着可{motif}。",
+  "coach.better_was_motif_v1": "{base} 这里 {best} 更强，因为它{motif}。",
+  "coach.better_was_motif_v2": "{base} 相反，{best} 可{motif}。"
 }

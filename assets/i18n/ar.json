@@ -36,6 +36,7 @@
   "menu.help": "&مساعدة",
   "menu.help.guide": "الدليل السريع…",
   "menu.help.shortcuts": "الاختصارات والنصائح…",
+  "menu.help.about": "حول البرنامج…",
 
   "toolbar.title": "إجراءات سريعة",
   "toolbar.paste_pgn": "لصق PGN",
@@ -107,6 +108,7 @@
   "engine.job_failed_status": "خطأ في تحليل المباراة",
   "engine.loaded_db_fmt": "محملة من القاعدة ({count} وضعية · عمق {depth} · {engine})",
   "engine.loaded_db_status": "تم تحميل المراجعة من القاعدة المحلية (دون إعادة تشغيل Stockfish)",
+  "engine.save_db_err": "تحذير: تعذّر حفظ مراجعة المباراة في قاعدة البيانات المحلية.",
 
   "board.accessible_name": "رقعة الشطرنج",
   "board.tooltip": "انقر أو اسحب القطع لاستكشاف التفريعات؛ زر الفأرة الأيمن مع السحب لرسم الأسهم.",
@@ -168,6 +170,7 @@
   "pgn.choose_prompt_fmt": "{count} مباراة:",
   "pgn.open_title": "فتح PGN",
   "pgn.open_filter": "ملفات PGN (*.pgn);;جميع الملفات (*)",
+  "pgn.open_err_title": "خطأ في فتح PGN",
   "pgn.export_title": "تصدير PGN مشروح",
   "pgn.export_default_name": "reviewed_game.pgn",
   "pgn.export_filter": "ملفات PGN (*.pgn)",
@@ -229,6 +232,15 @@
   "settings.sound_enable": "تفعيل أصوات النقل والأسر والتبييت والكش والترقية ونهاية المباراة",
   "settings.sound_volume": "مستوى الصوت:",
   "settings.sound_mute": "كتم",
+  "settings.sound_pack": "حزمة الأصوات:",
+  "settings.sound_pack_clean": "خشب نقي (جديد)",
+  "settings.sound_pack_classic": "خشب كلاسيكي (قديم)",
+  "settings.capture_sound": "صوت الأسر:",
+  "settings.capture_sound_default": "يتبع الحزمة",
+  "settings.capture_sound_clean": "جديد (نقي)",
+  "settings.capture_sound_classic": "قديم (كلاسيكي)",
+  "settings.sound_test": "تجربة",
+  "settings.sound_test_capture": "تجربة الأسر",
 
   "chesscom.title": "استيراد المباريات من Chess.com",
   "chesscom.user": "اسم المستخدم:",
@@ -433,7 +445,26 @@
 
   "variation.banner_fmt": "استكشاف تفريع من النقلة {move} — تم الحفاظ على الخط الرئيسي",
   "variation.return_btn": "العودة إلى الخط الرئيسي",
-  "variation.return_tip": "الرجوع إلى خط المباراة الأصلي دون فقدان التحليل",
+  "variation.return_tip": "الرجوع إلى خط المباراة الأصلي دون حذف التفريعات",
+  "variation.ctx_promote": "ترقية التفريع",
+  "variation.ctx_delete": "حذف التفريع",
+  "variation.ctx_truncate": "اقتطاع من هنا",
+  "variation.empty_hint": "العب نقلات على الرقعة أو حمّل ملف PGN لعرض شجرة النقلات.",
+  "variation.save_err_fmt": "تحذير: تعذّر حفظ التفريعات ({err}).",
+
+  "about.title": "حول Foxy Chess Analyzer",
+  "about.version_fmt": "v{version}",
+  "about.subtitle": "محلل شطرنج مكتبي مجاني ومفتوح المصدر يعمل بمحرك Stockfish.",
+  "about.copyright": "حقوق النشر © 2026 FOXYZINHO-boop ومساهمو Foxy Chess Analyzer.",
+  "about.repo_label": "الشيفرة المصدرية:",
+  "about.license_title": "الترخيص",
+  "about.license_name": "GNU GPLv3",
+  "about.license_summary": "هذا البرنامج برمجية حرة مرخّصة بموجب رخصة جنو العمومية الإصدار 3.0 (GPLv3). يحق لك استخدامه ودراسته ومشاركته وتعديله وفق شروط GPLv3.",
+  "about.show_license": "عرض نص رخصة GNU GPLv3 الكامل",
+  "about.hide_license": "إخفاء نص الرخصة الكامل",
+  "about.license_missing": "لم يتم العثور على ملف LICENSE الكامل في مجلد التطبيق.",
+  "about.third_party_title": "شكر وتقدير للجهات الخارجية",
+  "about.third_party_body": "<b>Stockfish</b> (GNU GPLv3) · <b>python-chess</b> (GNU GPLv3) · <b>PySide6 / Qt</b> (LGPLv3) · <b>requests</b> (Apache-2.0) · <b>قطع cburnett</b> (BSD / GPL / GFDL) · <b>افتتاحيات Lichess ECO</b> (CC0 1.0).",
 
   "mistakes.title": "مراجعة أخطائي",
   "mistakes.subtitle": "تدرّب على الوضعيات التي فوّت فيها تكتيكاً أو ارتكبت خطأً فادحاً في مبارياتك المحللة",
@@ -470,5 +501,233 @@
   "stats.col_opening": "الافتتاح",
   "stats.col_games": "المباريات",
   "stats.col_record": "ف / ت / خ",
-  "stats.col_accuracy": "الدقة"
+  "stats.col_accuracy": "الدقة",
+
+  "coach.name": "المدرب فوكسي",
+  "coach.best_was_fmt": "الأفضل: {best}",
+  "coach.try_again": "حاول مجدداً",
+  "coach.idle_hint": "اختر أي نقلة لسماع تعليق فوكسي على الوضعية.",
+  "coach.variation_hint": "استكشاف تفريع جانبي — Stockfish يراقب الوضعية مباشرة.",
+  "coach.eval_change_fmt": "{before} → {after}",
+
+  "coach.hung_undefended": "تترك {piece} على {sq} دون حماية",
+  "coach.hung_vulnerable": "تترك {piece} على {sq} عرضة للأسر",
+  "coach.cap_hanging_sq": "تأسر {piece} دون حماية على {sq}",
+  "coach.king_safety_drop": "تعرّض ملكك لهجوم خطير",
+  "coach.king_safety_ref": "تُضعف حماية ملكك وتدعو إلى {ref_san}",
+  "coach.allowed_passed_pawn": "تسمح ببيدق سالك خطير على {sq}",
+  "coach.allowed_passed_ref": "تتيح للخصم دفع بيدق سالك خطير عبر {ref_san}",
+  "coach.reason_allows_motif": "تصطدم بـ {ref_san} التي {motif}",
+  "coach.reason_allows_mat_loss": "تخسر مادة بعد {pv}",
+  "coach.reason_misses_motif": "تفوّت {best} التي {motif}",
+  "coach.reason_misses_pv_motif": "تفوّت {best} الممهّدة لـ {pv_san} ({motif})",
+  "coach.reason_misses_mat_gain": "تفوّت مكسباً مادياً ملموساً يبدأ بـ {best}",
+
+  "coach.book_v0": "{san} نقلة نظرية قياسية في الافتتاح (كتاب ECO).",
+  "coach.book_v1": "مباشرة من كتاب الافتتاحيات — {san} نقلة نظرية معروفة.",
+  "coach.book_v2": "نظرية متينة: {san} تتبع خطاً افتتاحياً كلاسيكياً.",
+
+  "coach.checkmate_v0": "كش مات! {san} تحسم المباراة.",
+  "coach.checkmate_v1": "{san} توجه الضربة القاضية — كش مات!",
+  "coach.checkmate_v2": "انتهت المباراة! {san} تنهي المواجهة بكش مات.",
+
+  "coach.brilliant_piece_v0": "تضحية عبقرية بـ {piece} عبر {san}{detail}{extra}!",
+  "coach.brilliant_piece_v1": "يا لها من نقلة! {san} تضحية عبقرية بـ {piece}{detail}{extra}.",
+  "coach.brilliant_piece_v2": "فكرة مذهلة — {san} تضحّي بـ {piece}{detail}{extra}!",
+
+  "coach.brilliant_exchange_v0": "تضحية فرق عبقرية عبر {san}{detail}{extra}!",
+  "coach.brilliant_exchange_v1": "جريئة وعبقرية! {san} تضحّي بالفرق{detail}{extra}.",
+  "coach.brilliant_exchange_v2": "تضحية فرق أنيقة عبر {san}{detail}{extra}!",
+
+  "coach.brilliant_passive_v0": "تضحية عبقرية! {san} تترك {piece} معروضاً للأسر{detail}{extra}.",
+  "coach.brilliant_passive_v1": "لعب جريء — {san} تعرض {piece}{detail}{extra}!",
+  "coach.brilliant_passive_v2": "رؤية رائعة! {san} تتجاهل التهديد على {piece}{detail}{extra}.",
+
+  "coach.great_mate_v0": "نقلة حاسمة! {san} هي النقلة الوحيدة التي تفرض كش مات في {moves}.",
+  "coach.great_mate_v1": "في الصميم — {san} هي الطريق الوحيد لكش مات إجباري في {moves}.",
+  "coach.great_mate_v2": "دقة متناهية! {san} تفرض كش مات في {moves}.",
+
+  "coach.great_draw_v0": "دقيق جداً! {san} هي النقلة الوحيدة التي تحفظ التعادل.",
+  "coach.great_draw_v1": "دفاع حاسم — {san} هي المورد الوحيد للحفاظ على التوازن.",
+  "coach.great_draw_v2": "إنقاذ رائع! كل بديل آخر يخسر، لكن {san} تضمن التعادل.",
+
+  "coach.great_draw_motif_v0": "إنقاذ دقيق! {san} تحفظ التعادل لأنها {motif}.",
+  "coach.great_draw_motif_v1": "دفاع وحيد: {san} {motif}، وهي الوسيلة الوحيدة لإبقاء المباراة متعادلة.",
+  "coach.great_draw_motif_v2": "إيجاد رائع! {san} تحفظ التعادل و{motif}.",
+
+  "coach.great_win_v0": "في الصميم! {san} هي النقلة الوحيدة التي تحافظ على أفضليتك الرابحة.",
+  "coach.great_win_v1": "حاسم! {san} هي الطريق الوحيد لصون أفضلية قاطعة.",
+  "coach.great_win_v2": "اختيار حاد — وحدها {san} تُبقي الفوز في يدك.",
+
+  "coach.great_win_motif_v0": "في الصميم! {san} تحفظ الفوز لأنها {motif}.",
+  "coach.great_win_motif_v1": "نقلة وحيدة حاسمة: {san} {motif}، محافظةً على الأفضلية الرابحة.",
+  "coach.great_win_motif_v2": "إيجاد رائع! {san} هي النقلة الرابحة الوحيدة و{motif}.",
+
+  "coach.great_def_motif_v0": "دفاع وحيد دقيق: {san} {motif}.",
+  "coach.great_def_motif_v1": "مورد حاسم — {san} {motif}، لتبقيك داخل المباراة.",
+  "coach.great_def_motif_v2": "إيجاد دفاعي رائع: {san} {motif}.",
+
+  "coach.great_atk_motif_v0": "نقلة وحيدة حادة: {san} {motif}.",
+  "coach.great_atk_motif_v1": "إيجاد رائع! {san} {motif}، أقوى بكثير من البدائل.",
+  "coach.great_atk_motif_v2": "أحسنت — {san} هي النقلة الحرجة و{motif}.",
+
+  "coach.great_pv_motif_v0": "نقلة وحيدة حادة: {san} تمهّد لـ {pv_san} التي {motif}.",
+  "coach.great_pv_motif_v1": "نظرة ثاقبة! {san} تجهّز {pv_san} ({motif}).",
+  "coach.great_pv_motif_v2": "نقلة حرجة: {san} تفتح الطريق أمام {pv_san} التي {motif}.",
+
+  "coach.great_pv_mat_v0": "نقلة وحيدة حادة! {san} تضمن مكسباً مادياً في التكملة.",
+  "coach.great_pv_mat_v1": "إيجاد رائع — وحدها {san} تضمن أفضلية مادية.",
+  "coach.great_pv_mat_v2": "لعب حاسم: {san} تكسب مادة على طول أفضل خط لـ Stockfish.",
+
+  "coach.great_def_save_v0": "دفاع حاسم {phase_in}: {san} تنقذ الوضعية حيث تخسر البدائل.",
+  "coach.great_def_save_v1": "غريزة دفاعية رائعة! {san} هي النقلة الوحيدة الصامدة {phase_in}.",
+  "coach.great_def_save_v2": "دفاع متقن {phase_in} — وحدها {san} تحافظ على تماسك الوضعية.",
+
+  "coach.great_keep_adv_v0": "اختيار حاد {phase_in}: وحدها {san} تحافظ على أفضليتك.",
+  "coach.great_keep_adv_v1": "إيجاد رائع {phase_in}! {san} تحفظ التفوق بينما تتعثر الخيارات الأخرى.",
+  "coach.great_keep_adv_v2": "دقة عالية {phase_in} — وحدها {san} تحافظ على السيطرة.",
+
+  "coach.keeps_mate_v0": "{san} تُبقي كش مات الإجباري في {moves} على المسار الصحيح.",
+  "coach.keeps_mate_v1": "حاسم — {san} تواصل السير نحو كش مات في {moves}.",
+  "coach.keeps_mate_v2": "إنهاء نظيف: {san} تحافظ على كش مات إجباري في {moves}.",
+
+  "coach.best_motif_v0": "أفضل نقلة! {san} {motif}.",
+  "coach.best_motif_v1": "في الصميم — {san} {motif}.",
+  "coach.best_motif_v2": "اختيار نظيف: {san} {motif}.",
+
+  "coach.best_pv_motif_v0": "نقلة قوية: {san} تمهّد لـ {pv_san} التي {motif}.",
+  "coach.best_pv_motif_v1": "خطة جيدة — {san} تجهّز {pv_san} ({motif}).",
+  "coach.best_pv_motif_v2": "فكرة حادة: {san} تستهدف {pv_san} التي {motif}.",
+
+  "coach.best_pv_mat_v0": "أفضل نقلة — {san} تتبع الخط الأول لكسب مادة.",
+  "coach.best_pv_mat_v1": "في الصميم! {san} تقود مباشرة إلى مكسب مادي ملموس.",
+  "coach.best_pv_mat_v2": "حساب نظيف: {san} تضمن أفضلية مادية في التكملة.",
+
+  "coach.best_endgame_v0": "تقنية نهاية نظيفة — {san} هي الخيار الأول لـ Stockfish.",
+  "coach.best_endgame_v1": "لعب دقيق في النهاية! {san} تطابق أفضل نقلة للمحرك.",
+  "coach.best_endgame_v2": "دقة نموذجية في النهاية عبر {san}.",
+
+  "coach.best_v0": "{san} تطابق التوصية الرئيسية لـ Stockfish.",
+  "coach.best_v1": "في الصميم — {san} هي أقوى نقلة في الوضعية.",
+  "coach.best_v2": "أفضل نقلة! {san} تحافظ على أقصى دقة ممكنة.",
+
+  "coach.excellent_motif_v0": "نقلة قوية — {san} {motif}.",
+  "coach.excellent_motif_v1": "اختيار جميل: {san} {motif}.",
+  "coach.excellent_motif_v2": "متماسكة جداً! {san} {motif}.",
+
+  "coach.excellent_alt_v0": "نقلة قوية جداً بـ {san}؛ كانت {best} أحدّ بقليل فقط.",
+  "coach.excellent_alt_v1": "لعب متين! {san} تبقى قريبة جداً من الخط الأول ({best}).",
+  "coach.excellent_alt_v2": "{san} قوية تقريباً مثل خيار Stockfish الأول {best}.",
+
+  "coach.excellent_v0": "لعب دقيق جداً {phase_in} عبر {san}.",
+  "coach.excellent_v1": "اختيار نظيف وقوي {phase_in} — {san} تُبقي وضعيتك سليمة.",
+  "coach.excellent_v2": "{san} نقلة موثوقة وعالية الدقة {phase_in}.",
+
+  "coach.good_motif_v0": "اختيار قابل للعب: {san} {motif}.",
+  "coach.good_motif_v1": "فكرة متماسكة — {san} {motif}.",
+  "coach.good_motif_v2": "نقلة معقولة: {san} {motif}.",
+
+  "coach.good_alt_v0": "{san} نقلة معقولة، وإن كانت {best} تحافظ على أفضلية أكبر قليلاً.",
+  "coach.good_alt_v1": "اختيار قابل للعب بـ {san}؛ فضّل Stockfish قليلاً {best}.",
+  "coach.good_alt_v2": "{san} تؤدي الغرض، بينما كانت {best} أكثر طموحاً بقليل.",
+
+  "coach.good_v0": "{san} نقلة متماسكة وقابلة للعب {phase_in}.",
+  "coach.good_v1": "لعب مستقر {phase_in} — {san} تحافظ على توازن الأمور.",
+  "coach.good_v2": "{san} تتماسك جيداً {phase_in}.",
+
+  "coach.allows_mate_v0": "آخ — {san} تقود إلى كش مات إجباري في {moves}.",
+  "coach.allows_mate_v1": "{san} تسمح بكش مات إجباري في {moves}.",
+  "coach.allows_mate_v2": "انتبه! بعد {san} يملك خصمك كش مات إجبارياً في {moves}.",
+
+  "coach.allows_mate_best_v0": "آخ — {san} تسمح بكش مات إجباري في {moves}. كانت {best} ضرورية للصمود.",
+  "coach.allows_mate_best_v1": "{san} تدخل في شبكة مات في {moves}؛ كانت {best} تمنع ذلك.",
+  "coach.allows_mate_best_v2": "هفوة مكلفة: {san} تسمح بمات في {moves}. كانت {best} تحفظ أمان الملك.",
+
+  "coach.misses_mate_v0": "قريب جداً! {san} تفوّت كش مات إجبارياً في {moves} بدءاً بـ {best}.",
+  "coach.misses_mate_v1": "حسم ضائع: {best} كانت تفرض ماتاً في {moves}، بينما {san} تمنح الخصم مهلة.",
+  "coach.misses_mate_v2": "كان لديك كش مات إجباري في {moves} عبر {best} بدلاً من {san}.",
+
+  "coach.misses_mate_nobest_v0": "{san} تضيع كش مات إجبارياً في {moves}.",
+  "coach.misses_mate_nobest_v1": "كان هناك كش مات إجباري في {moves} على الرقعة قبل {san}.",
+  "coach.misses_mate_nobest_v2": "إنهاء ضائع: {san} تتخلى عن كش مات إجباري في {moves}.",
+
+  "coach.inacc_winning_v0": "كان لديك خيار أقوى بـ {best}، لكنك ما زلت فائزاً بأريحية.",
+  "coach.inacc_winning_v1": "{san} ليست الأكثر حدة — {best} كانت أنظف، لكنك ما زلت مسيطراً بثبات.",
+  "coach.inacc_winning_v2": "هفوة صغيرة: {best} كانت تضغط أكثر، لكن أفضليتك الرابحة ما زالت سليمة.",
+
+  "coach.inacc_winning_nobest_v0": "{san} غير دقيقة قليلاً، لكنك ما زلت فائزاً بأريحية.",
+  "coach.inacc_winning_nobest_v1": "ليست الخيار الأكثر حسماً، لكن تفوقك الرابح ما زال آمناً بعد {san}.",
+  "coach.inacc_winning_nobest_v2": "{san} تتنازل عن قدر بسيط من الدقة، لكنك تبقى متقدماً بوضوح.",
+
+  "coach.inacc_winning_reason_v0": "{san} {reason}، لكنك ما زلت فائزاً بأريحية. كانت {best} أنظف.",
+  "coach.inacc_winning_reason_v1": "انتبه: {san} {reason}، ومع ذلك ما زلت متفوقاً بوضوح — {best} كانت تحفظ السيطرة.",
+  "coach.inacc_winning_reason_v2": "{san} {reason}؛ ما زلت رابحاً، لكن {best} كانت تحسم الأمر أسرع.",
+
+  "coach.flip_hung_v0": "آخ! {san} {hung}، لتقلب وضعية أفضل لصالح خصمك.",
+  "coach.flip_hung_v1": "{san} {hung} — خطأ فادح يقلب مجرى المباراة.",
+  "coach.flip_hung_v2": "للأسف: {san} {hung}، مسلّمةً المباراة لخصمك.",
+
+  "coach.flip_reason_v0": "{san} {reason}، لتقلب الوضعية لصالح خصمك.",
+  "coach.flip_reason_v1": "تحول مكلف: {san} {reason}، لتقلب مباراة واعدة.",
+  "coach.flip_reason_v2": "آخ — {san} {reason}، محوّلةً الزخم إلى خصمك.",
+
+  "coach.flip_eval_v0": "{san} تقلب المباراة، وتمنح الأفضلية لخصمك.",
+  "coach.flip_eval_v1": "انقلاب كبير: {san} تحوّل التقييم بقوة لصالح خصمك.",
+  "coach.flip_eval_v2": "هفوة مكلفة — {san} تفرّط في وضعية متفوقة.",
+
+  "coach.blunder_hung_v0": "انتبه! {san} {hung}.",
+  "coach.blunder_hung_v1": "آخ — {san} {hung}.",
+  "coach.blunder_hung_v2": "{san} {hung}، مهديةً مادة مجانية.",
+
+  "coach.miss_reason_v0": "فرصة ضائعة: {san} {reason}.",
+  "coach.miss_reason_v1": "كان بالإمكان تحقيق المزيد هنا — {san} {reason}.",
+  "coach.miss_reason_v2": "ضاعت الفرصة: {san} {reason}.",
+
+  "coach.miss_eval_v0": "{san} تضيّع أفضلية كبيرة {phase_in}.",
+  "coach.miss_eval_v1": "فرصة ضائعة {phase_in}: {san} تعيد أفضلية واضحة للخصم.",
+  "coach.miss_eval_v2": "كان يمكنك الضغط بقوة أكبر {phase_in} — {san} تخفف الضغط.",
+
+  "coach.blunder_reason_v0": "خطأ فادح مكلف: {san} {reason}.",
+  "coach.blunder_reason_v1": "آخ — {san} {reason}.",
+  "coach.blunder_reason_v2": "{san} تقع في ورطة لأنها {reason}.",
+
+  "coach.mistake_reason_v0": "{san} خطأ — لأنها {reason}.",
+  "coach.mistake_reason_v1": "انتبه: {san} {reason}.",
+  "coach.mistake_reason_v2": "تعثر: {san} {reason}.",
+
+  "coach.inaccuracy_reason_v0": "عدم دقة طفيف: {san} {reason}.",
+  "coach.inaccuracy_reason_v1": "{san} غير دقيقة قليلاً — لأنها {reason}.",
+  "coach.inaccuracy_reason_v2": "هفوة صغيرة: {san} {reason}.",
+
+  "coach.blunder_eval_v0": "{san} تضر وضعيتك بشدة {phase_in}.",
+  "coach.blunder_eval_v1": "هبوط حاد {phase_in}: {san} تقلب التقييم بقوة ضدك.",
+  "coach.blunder_eval_v2": "خطأ فادح قاسٍ {phase_in} — {san} تمنح خصمك أفضلية كبيرة.",
+
+  "coach.mistake_eval_v0": "{san} تُضعف وضعيتك {phase_in}.",
+  "coach.mistake_eval_v1": "خطأ ملحوظ {phase_in}: {san} تحوّل التقييم ضدك.",
+  "coach.mistake_eval_v2": "{san} تتنازل عن أرضية {phase_in}.",
+
+  "coach.inaccuracy_eval_v0": "{san} عدم دقة طفيف {phase_in}.",
+  "coach.inaccuracy_eval_v1": "هفوة صغيرة {phase_in}: {san} تميل بالتقييم قليلاً لصالح خصمك.",
+  "coach.inaccuracy_eval_v2": "{san} تمنح خصمك بعض المتنفس {phase_in}.",
+
+  "coach.better_was_eval_v0": "{base} الأفضل كان {best}.",
+  "coach.better_was_eval_v1": "{base} فضّل Stockfish النقلة {best}.",
+  "coach.better_was_eval_v2": "{base} كانت {best} أقوى هنا.",
+
+  "coach.better_was_simple_v0": "{base} كانت {best} الخيار الأقوى.",
+  "coach.better_was_simple_v1": "{base} فضّل Stockfish النقلة {best} هنا.",
+  "coach.better_was_simple_v2": "{base} الأفضل كان {best}.",
+
+  "coach.better_was_pv_v0": "{base} الأفضل كان {pv}.",
+  "coach.better_was_pv_v1": "{base} خط أقوى: {pv}.",
+  "coach.better_was_pv_v2": "{base} رجّح Stockfish الخط {pv}.",
+
+  "coach.better_keeps_win_v0": "{base} كانت {best} تُبقيك في الصدارة.",
+  "coach.better_keeps_win_v1": "{base} كانت {best} الطريق للبقاء متقدماً.",
+  "coach.better_keeps_win_v2": "{base} لعب {best} كان يحفظ أفضليتك.",
+
+  "coach.better_was_motif_v0": "{base} الأفضل كان {best} التي {motif}.",
+  "coach.better_was_motif_v1": "{base} كانت {best} أقوى هنا لأنها {motif}.",
+  "coach.better_was_motif_v2": "{base} بدلاً من ذلك، {best} {motif}."
 }

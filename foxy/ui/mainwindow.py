@@ -1,18 +1,21 @@
-"""Main window: chessboard + eval bar + Game Review & move analysis panel."""
+"""Main window: chessboard + eval bar + Game Review & multi-level variation tree panel."""
 from __future__ import annotations
 
+import html
+import logging
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 import chess
 import chess.pgn
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout,
-    QHeaderView, QInputDialog, QLabel, QMainWindow, QMenu, QMessageBox,
-    QPlainTextEdit, QProgressBar, QPushButton, QSizePolicy, QSplitter, QTabWidget,
-    QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QVBoxLayout, QWidget,
+    QAbstractSpinBox, QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout,
+    QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox,
+    QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
+    QSplitter, QTabWidget, QTextEdit, QToolBar, QToolButton, QVBoxLayout,
+    QWidget,
 )
 
 from .. import evalutil, pgn_io
@@ -26,11 +29,10 @@ from ..paths import find_stockfish
 from ..review import (
     BAD_CLASSES, GameReview, MoveReview, ReviewCriteria, default_opening_book, review_game,
 )
-from ..review.criteria import class_label
 from ..sound import SoundPlayer
 from ..storage import Storage
+from .about_dialog import AboutDialog
 from .app_icon import create_app_icon
-from .badges import badge_icon
 from .board import BoardWidget
 from .chesscom_dialog import ChessComDialog
 from .evalbar import EvalBar
@@ -39,11 +41,14 @@ from .history_dialog import HistoryDialog
 from .icons import guide_icon, language_icon, pieces_icon, settings_icon, sound_icon
 from .lichess_dialog import LichessDialog
 from .mistakes_dialog import MistakesDialog
+from .move_tree import MoveTreeWidget
 from .piece_selector import PieceSelectorDialog
 from .position_editor import PositionEditorDialog
 from .review_panel import ReviewPanel
 from .settings_dialog import SettingsDialog
 from .stats_dialog import StatsDialog
+
+logger = logging.getLogger(__name__)
 
 SAMPLE_OPERA_GAME = (
     '[Event "Opera Game"]\n'
@@ -57,6 +62,23 @@ SAMPLE_OPERA_GAME = (
     '12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 '
     '16. Qb8+ Nxb8 17. Rd8# 1-0\n'
 )
+
+
+def _epd_key(fen: str) -> str:
+    """Return the first 4 FEN fields (position + turn + castling + ep) for fast equality checks."""
+    parts = fen.split(" ")
+    return " ".join(parts[:4]) if len(parts) >= 4 else fen
+
+
+def _game_has_variations(game: chess.pgn.Game) -> bool:
+    """Return True if the PGN game already contains any side-line variations."""
+    stack: List[chess.pgn.GameNode] = [game]
+    while stack:
+        node = stack.pop()
+        if len(node.variations) > 1:
+            return True
+        stack.extend(node.variations)
+    return False
 
 
 class MainWindow(QMainWindow):
@@ -76,6 +98,8 @@ class MainWindow(QMainWindow):
         self.sound = SoundPlayer(
             enabled=self.settings.sound_enabled,
             volume=self.settings.sound_volume,
+            sound_pack=self.settings.sound_pack,
+            capture_sound=self.settings.capture_sound,
         )
         self.model = GameModel()
         self.game = self.model
@@ -84,12 +108,14 @@ class MainWindow(QMainWindow):
         self._has_loaded_game = False
         self.game_analysis: Optional[GameAnalysis] = None
         self.game_review: Optional[GameReview] = None
+        self._job_info_kind: str = ""
         self._pos_analyses: dict[int, PositionAnalysis] = {}
         self._retry_ply: Optional[int] = None
         self._review_criteria = ReviewCriteria()
         self._game_source = "pgn"
         self._game_source_id = ""
         self._game_time_class = ""
+        self._board_shortcuts: List[QShortcut] = []
 
         d, th, h = self.settings.effective()
         self._engine_path = find_stockfish(self.settings.stockfish_path)
@@ -109,9 +135,32 @@ class MainWindow(QMainWindow):
         self._build_shortcuts()
         self._apply_layout_direction()
         self.retranslate_ui()
+        self._fill_moves()
         self._refresh_position()
         if not self.engine:
             self.engine_lines.setText(t("engine.no_engine"))
+
+        app = QApplication.instance()
+        if app is not None:
+            app.focusChanged.connect(self._on_focus_changed)
+
+    # ---------- focus & shortcut guard ----------
+    @staticmethod
+    def _is_text_input(widget: Optional[QWidget]) -> bool:
+        return isinstance(widget, (QPlainTextEdit, QLineEdit, QTextEdit, QAbstractSpinBox))
+
+    def _on_focus_changed(self, _old: Optional[QWidget], new: Optional[QWidget]) -> None:
+        typing = self._is_text_input(new)
+        for sc in self._board_shortcuts:
+            sc.setEnabled(not typing)
+        paste_act = self._menu_actions.get("menu.file.paste_pgn")
+        if paste_act is not None:
+            paste_act.setShortcut(QKeySequence() if typing else QKeySequence("Ctrl+V"))
+
+    def _run_if_not_typing(self, fn) -> None:
+        if self._is_text_input(QApplication.focusWidget()):
+            return
+        fn()
 
     # ---------- layout direction & i18n ----------
     def _apply_layout_direction(self) -> None:
@@ -120,9 +169,16 @@ class MainWindow(QMainWindow):
         if app is not None:
             app.setLayoutDirection(direction)
         self.setLayoutDirection(direction)
-        # Chessboard (a-h, 1-8) and eval bar ALWAYS remain standard LTR
+        # Chessboard (a-h, 1-8), eval bar, eval graph, engine PV lines, move tree, and transport stay LTR
+        self.left_pane.setLayoutDirection(Qt.LeftToRight)
         self.board.setLayoutDirection(Qt.LeftToRight)
         self.evalbar.setLayoutDirection(Qt.LeftToRight)
+        self.review_panel.graph.setLayoutDirection(Qt.LeftToRight)
+        self.engine_lines.setLayoutDirection(Qt.LeftToRight)
+        self.move_tree.setLayoutDirection(Qt.LeftToRight)
+        self.nav_transport.setLayoutDirection(Qt.LeftToRight)
+        for b in (self.nav_start_btn, self.nav_prev_btn, self.nav_next_btn, self.nav_end_btn):
+            b.setLayoutDirection(Qt.LeftToRight)
 
     def set_app_language(self, code: str) -> None:
         norm = set_language(code)
@@ -178,12 +234,13 @@ class MainWindow(QMainWindow):
         self.analyze_btn.setText(
             t("engine.cancel_analysis") if self.service.is_job_running() else t("engine.analyze_game")
         )
+        self._update_job_info()
         if not self.engine:
             self.engine_lines.setText(t("engine.no_engine"))
             self.engine_status.setText(t("engine.unavailable"))
 
-        # Move table headers & variation banner
-        self.table.setHorizontalHeaderLabels([t("review.col_num"), t("app.white"), t("app.black")])
+        # Move tree headers & variation banner
+        self.move_tree.retranslate_ui()
         self.variation_return_btn.setText(t("variation.return_btn"))
         self.variation_return_btn.setToolTip(t("variation.return_tip"))
         self._update_variation_banner()
@@ -241,7 +298,7 @@ class MainWindow(QMainWindow):
         root = QWidget()
         self.setCentralWidget(root)
         lay = QHBoxLayout(root)
-        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setContentsMargins(10, 8, 10, 8)
         lay.setSpacing(10)
 
         splitter = QSplitter(Qt.Horizontal)
@@ -250,7 +307,9 @@ class MainWindow(QMainWindow):
         lay.addWidget(splitter)
 
         left_w = QWidget()
+        left_w.setLayoutDirection(Qt.LeftToRight)
         left_w.setMinimumWidth(360)
+        self.left_pane = left_w
         left_lay = QHBoxLayout(left_w)
         left_lay.setContentsMargins(0, 0, 0, 0)
         left_lay.setSpacing(10)
@@ -268,8 +327,8 @@ class MainWindow(QMainWindow):
         right_w = QWidget()
         right_w.setMinimumWidth(370)
         side_root = QVBoxLayout(right_w)
-        side_root.setContentsMargins(4, 0, 0, 0)
-        side_root.setSpacing(8)
+        side_root.setContentsMargins(2, 0, 2, 0)
+        side_root.setSpacing(6)
         splitter.addWidget(right_w)
         splitter.setStretchFactor(0, 5)
         splitter.setStretchFactor(1, 3)
@@ -279,8 +338,8 @@ class MainWindow(QMainWindow):
         card = QFrame()
         card.setObjectName("card")
         cl = QVBoxLayout(card)
-        cl.setContentsMargins(12, 10, 12, 10)
-        cl.setSpacing(3)
+        cl.setContentsMargins(12, 8, 12, 8)
+        cl.setSpacing(2)
         self.title = QLabel()
         self.title.setObjectName("title")
         self.title.setWordWrap(True)
@@ -298,17 +357,43 @@ class MainWindow(QMainWindow):
         tab_rev = QWidget()
         side = QVBoxLayout(tab_rev)
         side.setContentsMargins(0, 4, 0, 0)
-        side.setSpacing(8)
+        side.setSpacing(6)
+
+        # Vertical splitter prevents right-panel squeeze at 1280x720 and scales cleanly to 1920x1080
+        self.right_splitter = QSplitter(Qt.Vertical)
+        self.right_splitter.setHandleWidth(5)
+        self.right_splitter.setChildrenCollapsible(False)
+
+        # Top pane: scrollable container holding ReviewPanel (above when reviewed) + Engine card
+        top_scroll = QScrollArea()
+        top_scroll.setWidgetResizable(True)
+        top_scroll.setFrameShape(QFrame.NoFrame)
+        top_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.top_scroll = top_scroll
+
+        top_box = QWidget()
+        top_lay = QVBoxLayout(top_box)
+        top_lay.setContentsMargins(0, 0, 2, 2)
+        top_lay.setSpacing(6)
+
+        self.review_panel = ReviewPanel()
+        self.review_panel.plySelected.connect(self._goto)
+        self.review_panel.retryRequested.connect(self._start_retry)
+        self.review_panel.retryCancelled.connect(self._exit_retry)
+        top_lay.addWidget(self.review_panel)
 
         card2 = QFrame()
         card2.setObjectName("card")
+        self.engine_card = card2
         c2 = QVBoxLayout(card2)
-        c2.setContentsMargins(10, 10, 10, 10)
-        c2.setSpacing(7)
+        c2.setContentsMargins(9, 8, 9, 8)
+        c2.setSpacing(6)
 
         row = QHBoxLayout()
         row.setSpacing(6)
         self.preset = QComboBox()
+        self.preset.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.preset.setMinimumContentsLength(6)
         self.preset.currentIndexChanged.connect(self._on_preset)
         self.live_btn = QPushButton()
         self.live_btn.setCheckable(True)
@@ -336,93 +421,103 @@ class MainWindow(QMainWindow):
         self.job_bar.setVisible(False)
         self.job_info = QLabel("")
         self.job_info.setObjectName("muted")
+        self.job_info.setWordWrap(True)
         self.job_info.setVisible(False)
         c2.addWidget(self.job_bar)
         c2.addWidget(self.job_info)
 
         self.engine_status = QLabel(t("engine.stopped"))
         self.engine_status.setObjectName("muted")
+        self.engine_status.setWordWrap(True)
         self.engine_lines = QLabel("")
+        self.engine_lines.setLayoutDirection(Qt.LeftToRight)
         self.engine_lines.setWordWrap(True)
         self.engine_lines.setTextFormat(Qt.RichText)
-        self.engine_lines.setMinimumHeight(76)
+        self.engine_lines.setMinimumHeight(56)
         self.engine_lines.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         c2.addWidget(self.engine_status)
         c2.addWidget(self.engine_lines)
-        side.addWidget(card2)
+        top_lay.addWidget(card2)
+        top_lay.addStretch(1)
 
-        self.review_panel = ReviewPanel()
-        self.review_panel.plySelected.connect(self._goto)
-        self.review_panel.retryRequested.connect(self._start_retry)
-        self.review_panel.retryCancelled.connect(self._exit_retry)
-        side.addWidget(self.review_panel)
+        top_scroll.setWidget(top_box)
+        top_scroll.setMinimumHeight(140)
+        self.right_splitter.addWidget(top_scroll)
 
-        # Subtle amber-tinted Variation Banner (visible only while exploring a side-line)
+        # Bottom pane: Variation Banner + Multi-level Variation Move Tree
+        bottom_box = QWidget()
+        bot_lay = QVBoxLayout(bottom_box)
+        bot_lay.setContentsMargins(0, 2, 0, 0)
+        bot_lay.setSpacing(6)
+
+        # Amber-tinted Variation Banner (themed in theme.py)
         self.variation_banner = QFrame()
         self.variation_banner.setObjectName("variation_banner")
-        self.variation_banner.setStyleSheet(
-            "QFrame#variation_banner {"
-            "  background: rgba(245, 158, 11, 0.14);"
-            "  border: 1px solid rgba(245, 158, 11, 0.45);"
-            "  border-radius: 8px;"
-            "}"
-            "QFrame#variation_banner QLabel { background: transparent; border: none; color: #fcd34d; font-size: 12px; font-weight: 600; }"
-        )
         vb_lay = QHBoxLayout(self.variation_banner)
         vb_lay.setContentsMargins(10, 6, 8, 6)
         vb_lay.setSpacing(8)
         self.variation_lbl = QLabel("")
         self.variation_lbl.setWordWrap(True)
         self.variation_return_btn = QPushButton()
+        self.variation_return_btn.setObjectName("variation_return_btn")
         self.variation_return_btn.setCursor(Qt.PointingHandCursor)
         self.variation_return_btn.setFocusPolicy(Qt.NoFocus)
-        self.variation_return_btn.setStyleSheet(
-            "QPushButton { background: rgba(245, 158, 11, 0.22); border: 1px solid #f59e0b;"
-            "  color: #fef3c7; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; }"
-            "QPushButton:hover { background: #f59e0b; color: #0d1117; }"
-        )
         self.variation_return_btn.clicked.connect(self._exit_variation)
         vb_lay.addWidget(self.variation_lbl, 1)
         vb_lay.addWidget(self.variation_return_btn)
         self.variation_banner.setVisible(False)
-        side.addWidget(self.variation_banner)
+        bot_lay.addWidget(self.variation_banner)
 
-        self.table = QTableWidget(0, 3)
-        self.table.verticalHeader().setVisible(False)
-        self.table.verticalHeader().setDefaultSectionSize(28)
-        self.table.setAlternatingRowColors(True)
-        self.table.setCursor(Qt.PointingHandCursor)
-        self.table.setMouseTracking(True)
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.table.setFocusPolicy(Qt.NoFocus)
-        self.table.setShowGrid(False)
-        hh = self.table.horizontalHeader()
-        hh.setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        hh.setSectionResizeMode(1, QHeaderView.Stretch)
-        hh.setSectionResizeMode(2, QHeaderView.Stretch)
-        self.table.cellClicked.connect(self._on_cell)
-        side.addWidget(self.table, 1)
+        self.move_tree = MoveTreeWidget()
+        self.table = self.move_tree  # Backwards-compatible alias (exposes rowCount())
+        self.move_tree.nodeSelected.connect(self._goto_node)
+        self.move_tree.promoteVariationRequested.connect(self._on_promote_variation)
+        self.move_tree.deleteVariationRequested.connect(self._on_delete_variation)
+        self.move_tree.truncateFromNodeRequested.connect(self._on_truncate_from_node)
+        bot_lay.addWidget(self.move_tree, 1)
 
+        self.right_splitter.addWidget(bottom_box)
+        self.right_splitter.setStretchFactor(0, 2)
+        self.right_splitter.setStretchFactor(1, 3)
+        self.right_splitter.setSizes([205, 340])
+        side.addWidget(self.right_splitter, 1)
+
+        # Navigation bar: transport controls stay strictly LTR even in Arabic RTL
         nav = QHBoxLayout()
         nav.setSpacing(6)
-        self.nav_start_btn = QPushButton("|<")
-        self.nav_prev_btn = QPushButton("‹")
-        self.nav_next_btn = QPushButton("›")
-        self.nav_end_btn = QPushButton(">|")
-        self.nav_flip_btn = QPushButton()
+
+        self.nav_transport = QWidget()
+        self.nav_transport.setLayoutDirection(Qt.LeftToRight)
+        tr_lay = QHBoxLayout(self.nav_transport)
+        tr_lay.setContentsMargins(0, 0, 0, 0)
+        tr_lay.setSpacing(6)
+
+        # Wrap transport glyphs in Unicode LRI..PDI so RTL bidi never mirrors < / > / ‹ / ›
+        self.nav_start_btn = QPushButton("\u2066|<\u2069")
+        self.nav_prev_btn = QPushButton("\u2066‹\u2069")
+        self.nav_next_btn = QPushButton("\u2066›\u2069")
+        self.nav_end_btn = QPushButton("\u2066>|\u2069")
         for b, fn in (
-            (self.nav_start_btn, lambda: self._goto(0)),
+            (self.nav_start_btn, self._go_start),
             (self.nav_prev_btn, self._prev_move),
             (self.nav_next_btn, self._next_move),
-            (self.nav_end_btn, lambda: self._goto(10**6)),
-            (self.nav_flip_btn, self._flip),
+            (self.nav_end_btn, self._go_end),
         ):
             b.setObjectName("nav_btn")
+            b.setLayoutDirection(Qt.LeftToRight)
             b.setCursor(Qt.PointingHandCursor)
             b.setFocusPolicy(Qt.NoFocus)
             b.clicked.connect(fn)
-            nav.addWidget(b)
+            tr_lay.addWidget(b, 1)
+
+        self.nav_flip_btn = QPushButton()
+        self.nav_flip_btn.setObjectName("nav_btn")
+        self.nav_flip_btn.setCursor(Qt.PointingHandCursor)
+        self.nav_flip_btn.setFocusPolicy(Qt.NoFocus)
+        self.nav_flip_btn.clicked.connect(self._flip)
+
+        nav.addWidget(self.nav_transport, 4)
+        nav.addWidget(self.nav_flip_btn, 1)
         side.addLayout(nav)
         self.tabs.addTab(tab_rev, "")
 
@@ -438,6 +533,7 @@ class MainWindow(QMainWindow):
         pl.addWidget(self.pgn_hdr)
 
         self.pgn_input = QPlainTextEdit()
+        self.pgn_input.setLayoutDirection(Qt.LeftToRight)
         pl.addWidget(self.pgn_input, 1)
 
         pgn_tools = QHBoxLayout()
@@ -578,7 +674,7 @@ class MainWindow(QMainWindow):
         self.m_view = self.menuBar().addMenu("")
         a_flip = QAction(self)
         a_flip.setShortcut("F")
-        a_flip.triggered.connect(self._flip)
+        a_flip.triggered.connect(lambda: self._run_if_not_typing(self._flip))
         self.m_view.addAction(a_flip)
         self._menu_actions["menu.view.flip_board"] = a_flip
 
@@ -620,20 +716,33 @@ class MainWindow(QMainWindow):
         self.m_help.addAction(a_keys)
         self._menu_actions["menu.help.shortcuts"] = a_keys
 
+        self.m_help.addSeparator()
+        a_about = QAction(self)
+        a_about.triggered.connect(self.show_about)
+        self.m_help.addAction(a_about)
+        self._menu_actions["menu.help.about"] = a_about
+
     def _build_shortcuts(self) -> None:
+        self._board_shortcuts = []
         for key, fn in (
             (Qt.Key_Left, self._prev_move),
             (Qt.Key_Right, self._next_move),
-            (Qt.Key_Home, lambda: self._goto(0)),
-            (Qt.Key_End, lambda: self._goto(10**6)),
-            (Qt.Key_Up, lambda: self._goto(0)),
-            (Qt.Key_Down, lambda: self._goto(10**6)),
-            (Qt.Key_Space, lambda: self.live_btn.toggle()),
+            (Qt.Key_Home, self._go_start),
+            (Qt.Key_End, self._go_end),
+            (Qt.Key_Up, self._go_start),
+            (Qt.Key_Down, self._go_end),
+            (Qt.Key_Space, self.live_btn.toggle),
         ):
-            QShortcut(QKeySequence(key), self, activated=fn)
+            sc = QShortcut(QKeySequence(key), self)
+            sc.activated.connect(lambda f=fn: self._run_if_not_typing(f))
+            self._board_shortcuts.append(sc)
 
     def show_guide(self) -> None:
         dlg = GuideDialog(self)
+        dlg.exec()
+
+    def show_about(self) -> None:
+        dlg = AboutDialog(self)
         dlg.exec()
 
     def open_piece_selector(self) -> None:
@@ -685,16 +794,28 @@ class MainWindow(QMainWindow):
         time_class: str = "",
     ) -> None:
         self._cancel_active_job()
+        self._token = self.service.cancel() or 0
         self._retry_ply = None
         self._game_source = source
         self._game_source_id = source_id
         self._game_time_class = time_class
         self.game_analysis = None
         self.game_review = None
+        self._job_info_kind = ""
         self._pos_analyses.clear()
         self.review_panel.clear_review()
         self.job_bar.setVisible(False)
         self.job_info.setVisible(False)
+
+        # Auto-restore previously saved variations when reopening a game without inline variations
+        if source != "history" and not _game_has_variations(game) and hasattr(self.storage, "load_saved_game_tree"):
+            try:
+                restored = self.storage.load_saved_game_tree(game)
+                if restored is not None:
+                    game = restored
+            except Exception:
+                logger.warning("Failed to restore saved variation tree", exc_info=True)
+
         self.model.set_game(game)
         self._has_loaded_game = True
         self._update_game_header()
@@ -717,14 +838,8 @@ class MainWindow(QMainWindow):
             self.game_analysis = loaded
             self._pos_analyses.update(loaded.positions)
             self._build_review()
-            self.job_info.setText(
-                t(
-                    "engine.loaded_db_fmt",
-                    count=len(loaded.positions),
-                    depth=loaded.target_depth,
-                    engine=loaded.engine_name or "Stockfish",
-                )
-            )
+            self._job_info_kind = "db"
+            self._update_job_info()
             self.job_info.setVisible(True)
             self.statusBar().showMessage(t("engine.loaded_db_status"))
         else:
@@ -815,8 +930,14 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(
             self, t("pgn.open_title"), "", t("pgn.open_filter")
         )
-        if path:
-            self._load_games(pgn_io.read_pgn_file(path))
+        if not path:
+            return
+        try:
+            games = pgn_io.read_pgn_file(path)
+        except OSError as e:
+            QMessageBox.warning(self, t("pgn.open_err_title"), str(e))
+            return
+        self._load_games(games)
 
     def paste_pgn(self) -> None:
         self.tabs.setCurrentIndex(1)
@@ -885,31 +1006,33 @@ class MainWindow(QMainWindow):
             idx = titles.index(choice)
         self.load_game(games[idx])
 
-    # ---------- navigation ----------
+    # ---------- move tree & navigation ----------
     def _fill_moves(self) -> None:
-        n = len(self.model.sans)
-        first_white = self.model.start_board.turn == chess.WHITE
-        offset = 0 if first_white else 1
-        rows = (n + offset + 1) // 2
-        self.table.setRowCount(rows)
-        self._cell_ply: dict[tuple[int, int], int] = {}
-        for r in range(rows):
-            num_item = QTableWidgetItem(str(self.model.start_board.fullmove_number + r))
-            num_item.setTextAlignment(Qt.AlignCenter)
-            self.table.setItem(r, 0, num_item)
-        for i, san in enumerate(self.model.sans):
-            pos = i + offset
-            r, c = pos // 2, 1 + pos % 2
-            item = QTableWidgetItem(san)
-            if self.game_review is not None:
-                mr = self.game_review.move_at(i + 1)
-                if mr is not None:
-                    item.setIcon(badge_icon(mr.move_class, 16))
-                    lbl = class_label(mr.move_class)
-                    item.setToolTip(f"{san} — {lbl}\n{mr.explanation}")
-            self.table.setItem(r, c, item)
-            self._cell_ply[(r, c)] = i + 1
-        self._ply_cell = {v: k for k, v in self._cell_ply.items()}
+        self.move_tree.rebuild(self.model, self.game_review)
+
+    def _play_sound_for_current_node(self) -> None:
+        b_after = self.model.board
+        lm = self.model.last_move
+        if lm is None:
+            self.sound.play("move")
+            return
+        if b_after.is_game_over():
+            self.sound.play("game_end")
+            return
+        if b_after.is_check():
+            self.sound.play("check")
+            return
+        if lm.promotion is not None:
+            self.sound.play("promote")
+            return
+        info = self.model.get_node_info(self.model.current_node_id)
+        san = info.san if info is not None else ""
+        if "O-O" in san:
+            self.sound.play("castle")
+        elif "x" in san:
+            self.sound.play("capture")
+        else:
+            self.sound.play("move")
 
     def _goto(self, ply: int, force: bool = False) -> None:
         if self._retry_ply is not None:
@@ -928,14 +1051,32 @@ class MainWindow(QMainWindow):
                     self.sound.play("move")
             self._refresh_position()
 
-    def _on_cell(self, r: int, c: int) -> None:
-        if (r, c) in self._cell_ply:
-            self._goto(self._cell_ply[(r, c)])
+    def _goto_node(self, node_id: int) -> None:
+        if self._retry_ply is not None:
+            self._retry_ply = None
+        if self.model.go_to_node(node_id):
+            self._play_sound_for_current_node()
+            self._refresh_position()
+
+    def _go_start(self) -> None:
+        if self._retry_ply is not None:
+            self._retry_ply = None
+        if self.model.go_start():
+            self.sound.play("move")
+            self._refresh_position()
+
+    def _go_end(self) -> None:
+        if self._retry_ply is not None:
+            self._retry_ply = None
+        changed = self.model.go_branch_end() if self.model.in_variation else self.model.go_end()
+        if changed:
+            self._play_sound_for_current_node()
+            self._refresh_position()
 
     def _prev_move(self) -> None:
         if self._retry_ply is not None:
             self._retry_ply = None
-        if self.model.prev_move():
+        if self.model.step_back():
             self.sound.play("move")
             self._refresh_position()
 
@@ -943,7 +1084,7 @@ class MainWindow(QMainWindow):
         if self._retry_ply is not None:
             self._retry_ply = None
         b_before = self.model.board.copy()
-        if self.model.next_move():
+        if self.model.step_forward():
             lm = self.model.last_move
             if lm is not None:
                 self.sound.play_move(b_before, lm, self.model.board)
@@ -961,7 +1102,7 @@ class MainWindow(QMainWindow):
         var_sans = self.model.variation_san()
         if var_sans:
             trail = " ".join(var_sans[-4:])
-            self.variation_lbl.setText(f"{base}  ({trail})")
+            self.variation_lbl.setText(f"{base}  \u2066({trail})\u2069")
         else:
             self.variation_lbl.setText(base)
         self.variation_banner.setVisible(True)
@@ -969,8 +1110,40 @@ class MainWindow(QMainWindow):
     def _exit_variation(self) -> None:
         if not self.model.in_variation:
             return
-        self.model.exit_variation()
+        self.model.return_to_mainline()
         self._refresh_position()
+
+    def _persist_variations(self) -> None:
+        if not self._has_loaded_game:
+            return
+        try:
+            self.storage.save_variations(
+                self.model.game,
+                source=self._game_source,
+                source_id=self._game_source_id,
+                time_class=self._game_time_class,
+            )
+        except Exception as exc:
+            logger.warning("Failed to save variations to SQLite: %s", exc, exc_info=True)
+            self.statusBar().showMessage(t("variation.save_err_fmt", err=str(exc)))
+
+    def _on_promote_variation(self, node_id: int) -> None:
+        if self.model.promote_variation(node_id):
+            self._persist_variations()
+            self._fill_moves()
+            self._refresh_position(animate=False)
+
+    def _on_delete_variation(self, node_id: int) -> None:
+        if self.model.delete_variation(node_id):
+            self._persist_variations()
+            self._fill_moves()
+            self._refresh_position(animate=False)
+
+    def _on_truncate_from_node(self, node_id: int) -> None:
+        if self.model.delete_from_node(node_id):
+            self._persist_variations()
+            self._fill_moves()
+            self._refresh_position(animate=False)
 
     def _on_user_move(self, move: chess.Move) -> None:
         if self._retry_ply is not None:
@@ -980,13 +1153,20 @@ class MainWindow(QMainWindow):
             self.sound.play_move(b_before, move, b_after)
             self._handle_retry_move(move)
             return
+
         b_before = self.model.board.copy()
-        # Non-destructive variation exploration when a mainline game is loaded
-        if self.model.moves:
-            if self.model.enter_variation_move(move):
+
+        # Loaded game: non-destructive multi-level variation exploration (mainline immutable)
+        if self._has_loaded_game:
+            new_id = self.model.play_move(move)
+            if new_id is not None:
                 self.sound.play_move(b_before, move, self.model.board)
+                self._persist_variations()
+                self._fill_moves()
                 self._refresh_position()
             return
+
+        # Blank New Game scratchpad: extend mainline cleanly on self.model.game
         prev_moves = list(self.model.moves)
         self.model.push_user(move)
         self.sound.play_move(b_before, move, self.model.board)
@@ -1010,16 +1190,18 @@ class MainWindow(QMainWindow):
         self.board.set_position(b, self.model.last_move, animate=animate)
         self.board.set_arrows([])
         self.board.set_badge(None, None)
-        self.table.clearSelection()
-        if not in_var and self.model.ply in getattr(self, "_ply_cell", {}):
-            r, c = self._ply_cell[self.model.ply]
-            self.table.setCurrentCell(r, c)
-            self.table.scrollToItem(self.table.item(r, c))
-        if not in_var and self.game_review is not None:
-            self.review_panel.show_ply(self.model.ply)
-            mr = self.game_review.move_at(self.model.ply)
-            if mr is not None and self.model.last_move is not None:
-                self.board.set_badge(self.model.last_move.to_square, mr.move_class)
+
+        cur_id = self.model.current_node_id
+        self.move_tree.set_current_node(cur_id if cur_id else None)
+
+        if self.game_review is not None:
+            if in_var:
+                self.review_panel.show_variation_state()
+            else:
+                self.review_panel.show_ply(self.model.ply)
+                mr = self.game_review.move_at(self.model.ply)
+                if mr is not None and self.model.last_move is not None:
+                    self.board.set_badge(self.model.last_move.to_square, mr.move_class)
         if not self.engine:
             self.engine_lines.setText(t("engine.no_engine"))
         if b.is_game_over():
@@ -1031,7 +1213,7 @@ class MainWindow(QMainWindow):
             self.engine_status.setText(
                 t("engine.game_over_mate") if b.is_checkmate() else t("engine.game_over_draw")
             )
-            self.service.cancel()
+            self._token = self.service.cancel() or 0
             return
         saved = None if in_var else self._pos_analyses.get(self.model.ply)
         if saved is not None and saved.lines:
@@ -1040,7 +1222,7 @@ class MainWindow(QMainWindow):
             if self.service.is_job_running():
                 return
             if saved.target_depth >= d and saved.multipv == self.settings.multipv:
-                self.service.cancel()
+                self._token = self.service.cancel() or 0
                 return
         if self.service.is_job_running():
             self.engine_status.setText(t("engine.analyzing_game"))
@@ -1048,7 +1230,7 @@ class MainWindow(QMainWindow):
         if self.engine and self.settings.live_analysis:
             self._request()
         else:
-            self.service.cancel()
+            self._token = self.service.cancel() or 0
             if saved is None or not saved.lines:
                 self.evalbar.reset()
                 self.engine_lines.setText("" if self.engine else t("engine.no_engine"))
@@ -1100,10 +1282,13 @@ class MainWindow(QMainWindow):
                 if (ln.mate or 0) > 0 or (ln.cp or 0) > 30
                 else ("#fca5a5" if (ln.mate or 0) < 0 or (ln.cp or 0) < -30 else "#cbd5e1")
             )
+            score_txt = html.escape(evalutil.format_score(ln.cp, ln.mate))
+            san_txt = html.escape(san)
             rows.append(
-                f"<b style='color:{col}'>{evalutil.format_score(ln.cp, ln.mate)}</b> &nbsp;{san}"
+                f"<div dir='ltr' style='text-align:left;'>"
+                f"<b style='color:{col}'>{score_txt}</b>&nbsp;&nbsp;{san_txt}</div>"
             )
-        self.engine_lines.setText("<br>".join(rows))
+        self.engine_lines.setText("".join(rows))
         best = top.best
         arrows = [(best.from_square, best.to_square, "#6aa84f")] if best else []
         if not self.model.in_variation and self.game_review is not None:
@@ -1124,16 +1309,25 @@ class MainWindow(QMainWindow):
             )
         )
 
+    def _show_engine_error(self, msg: str) -> None:
+        self.engine_status.setText(t("engine.error"))
+        self.engine_lines.setText(
+            f"<div dir='ltr' style='text-align:left; color:#fca5a5'>{html.escape(msg)}</div>"
+        )
+
     def _on_analysis(self, token: int, a: PositionAnalysis) -> None:
         if token != self._token or not a.lines:
+            return
+        if _epd_key(a.fen) != _epd_key(self.model.board.fen()):
             return
         if a.finished and not self.model.in_variation:
             self._pos_analyses[self.model.ply] = a
         self._display_analysis(a)
 
     def _on_failed(self, token: int, msg: str) -> None:
-        self.engine_status.setText(t("engine.error"))
-        self.engine_lines.setText(f"<span style='color:#fca5a5'>{msg}</span>")
+        if token != self._token:
+            return
+        self._show_engine_error(msg)
 
     def _on_preset(self) -> None:
         data = self.preset.currentData()
@@ -1169,6 +1363,7 @@ class MainWindow(QMainWindow):
         new_path = find_stockfish(self.settings.stockfish_path)
         if new_path != self._engine_path:
             self._cancel_active_job()
+            self._token = self.service.cancel() or 0
             self._engine_path = new_path
             self.engine = StockfishEngine(new_path, th, h) if new_path else None
             self.service.set_engine(self.engine)
@@ -1178,6 +1373,8 @@ class MainWindow(QMainWindow):
 
         self.sound.set_enabled(self.settings.sound_enabled)
         self.sound.set_volume(self.settings.sound_volume)
+        self.sound.set_sound_pack(self.settings.sound_pack)
+        self.sound.set_capture_sound(self.settings.capture_sound)
         self._update_sound_button()
         self.board.set_piece_set(self.settings.piece_set)
         self.board.set_board_theme(self.settings.board_theme)
@@ -1187,6 +1384,36 @@ class MainWindow(QMainWindow):
         else:
             self._sync_preset_combo()
             self._refresh_position(animate=False)
+
+    def _update_job_info(self) -> None:
+        if self._job_info_kind == "db" and self.game_analysis is not None:
+            self.job_info.setText(
+                t(
+                    "engine.loaded_db_fmt",
+                    count=len(self.game_analysis.positions),
+                    depth=self.game_analysis.target_depth,
+                    engine=self.game_analysis.engine_name or "Stockfish",
+                )
+            )
+        elif self._job_info_kind == "done" and self.game_analysis is not None:
+            self.job_info.setText(
+                t(
+                    "engine.job_done_fmt",
+                    count=len(self.game_analysis.positions),
+                    elapsed=format_duration(self.game_analysis.elapsed_s),
+                    depth=self.game_analysis.target_depth,
+                )
+            )
+        elif self._job_info_kind == "cancelled" and self.game_analysis is not None:
+            self.job_info.setText(
+                t(
+                    "engine.job_cancelled_fmt",
+                    done=len(self.game_analysis.positions),
+                    total=len(self.model.boards),
+                )
+            )
+        elif self._job_info_kind == "failed":
+            self.job_info.setText(t("engine.job_failed"))
 
     # ---------- full game analysis ----------
     def toggle_game_analysis(self) -> None:
@@ -1200,6 +1427,7 @@ class MainWindow(QMainWindow):
         self.engine.set_options(th, h)
         tl = self.settings.time_limit_s or None
         self.game_analysis = None
+        self._job_info_kind = ""
         total = len(self.model.boards)
         self.job_bar.setRange(0, total)
         self.job_bar.setValue(0)
@@ -1208,13 +1436,16 @@ class MainWindow(QMainWindow):
             t("engine.job_progress_fmt", done=0, total=total, elapsed="00:00", eta="--:--")
         )
         self.job_info.setVisible(True)
+        self.top_scroll.ensureWidgetVisible(self.job_bar)
         self.analyze_btn.setText(t("engine.cancel_analysis"))
         self.statusBar().showMessage(t("engine.job_started_fmt", total=total, depth=d))
         self._job_id = self.service.start_job(self.model.boards, d, self.settings.multipv, tl)
 
     def _cancel_active_job(self) -> None:
-        if self.service.is_job_running():
-            self.service.cancel_job()
+        was_running = self.service.is_job_running()
+        # Always bump/invalidate _job_id so queued signals from a prior game are dropped
+        self._job_id = self.service.cancel_job() or 0
+        if was_running:
             self.analyze_btn.setText(t("engine.analyze_game"))
             self.statusBar().showMessage(t("engine.job_cancelling"))
 
@@ -1222,7 +1453,7 @@ class MainWindow(QMainWindow):
         if job_id != self._job_id:
             return
         self._pos_analyses[ply] = a
-        if ply == self.model.ply and a.lines:
+        if ply == self.model.ply and not self.model.in_variation and a.lines:
             self._display_analysis(a)
 
     def _on_job_progress(self, job_id: int, p: JobProgress) -> None:
@@ -1244,14 +1475,8 @@ class MainWindow(QMainWindow):
         self.analyze_btn.setText(t("engine.analyze_game"))
         self.job_bar.setValue(self.job_bar.maximum())
         self.job_bar.setVisible(False)
-        self.job_info.setText(
-            t(
-                "engine.job_done_fmt",
-                count=len(res.positions),
-                elapsed=format_duration(res.elapsed_s),
-                depth=res.target_depth,
-            )
-        )
+        self._job_info_kind = "done"
+        self._update_job_info()
         self.statusBar().showMessage(t("engine.job_done_status"))
         self._build_review()
         try:
@@ -1264,7 +1489,8 @@ class MainWindow(QMainWindow):
                 time_class=self._game_time_class,
             )
         except Exception:
-            pass
+            logger.warning("Failed to save game analysis to SQLite", exc_info=True)
+            self.statusBar().showMessage(t("engine.save_db_err"))
         self._refresh_position(animate=False)
 
     def _build_review(self) -> None:
@@ -1285,6 +1511,16 @@ class MainWindow(QMainWindow):
             black_elo=_elo("BlackElo"),
         )
         self.review_panel.set_review(self.game_review)
+        # Rebalance vertical splitter so coach card, review summary, and move tree stay comfortable
+        total_h = sum(self.right_splitter.sizes())
+        if total_h > 300:
+            bottom_min = 165
+            desired_top = max(275, int(total_h * 0.60))
+            top_h = min(desired_top, total_h - bottom_min)
+            self.right_splitter.setSizes([top_h, total_h - top_h])
+        elif total_h == 0:
+            self.right_splitter.setSizes([285, 210])
+        self.top_scroll.verticalScrollBar().setValue(0)
         if self.game_review.opening:
             self._update_game_header()
         self._fill_moves()
@@ -1296,6 +1532,7 @@ class MainWindow(QMainWindow):
         mr = self.game_review.move_at(ply)
         if mr is None or mr.move_class not in BAD_CLASSES:
             return
+        self._token = self.service.cancel() or 0
         self._retry_ply = ply
         self.model.go(ply - 1)
         self.board.set_position(self.model.board, self.model.last_move)
@@ -1360,9 +1597,8 @@ class MainWindow(QMainWindow):
         self.game_analysis = res
         self._pos_analyses.update(res.positions)
         self.analyze_btn.setText(t("engine.analyze_game"))
-        self.job_info.setText(
-            t("engine.job_cancelled_fmt", done=len(res.positions), total=len(self.model.boards))
-        )
+        self._job_info_kind = "cancelled"
+        self._update_job_info()
         self.statusBar().showMessage(t("engine.job_cancelled_status"))
         self._refresh_position(animate=False)
 
@@ -1370,11 +1606,18 @@ class MainWindow(QMainWindow):
         if job_id != self._job_id:
             return
         self.analyze_btn.setText(t("engine.analyze_game"))
-        self.job_info.setText(t("engine.job_failed"))
-        self._on_failed(0, msg)
+        self._job_info_kind = "failed"
+        self._update_job_info()
+        self._show_engine_error(msg)
         self.statusBar().showMessage(t("engine.job_failed_status"))
 
     def closeEvent(self, e) -> None:
+        app = QApplication.instance()
+        if app is not None:
+            try:
+                app.focusChanged.disconnect(self._on_focus_changed)
+            except (RuntimeError, TypeError):
+                pass
         self.board._anim.stop()
         self.evalbar._anim.stop()
         self.settings.save(self.storage)

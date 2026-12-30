@@ -152,6 +152,13 @@ class AnalysisJob:
         computed_n = 0
         computed_s = 0.0
 
+        if self._cancel.is_set():
+            result.elapsed_s = time.monotonic() - t0
+            return result
+
+        epds = [b.epd() for b in self.boards]
+        game_over = [b.is_game_over() for b in self.boards]
+
         for ply, board in enumerate(self.boards):
             if self._cancel.is_set():
                 result.elapsed_s = time.monotonic() - t0
@@ -167,7 +174,11 @@ class AnalysisJob:
             )
             dt = time.monotonic() - t_pos
 
-            if self._cancel.is_set() and not an.finished:
+            if self._cancel.is_set():
+                if an.finished:
+                    if an.engine_name and not result.engine_name:
+                        result.engine_name = an.engine_name
+                    result.positions[ply] = an
                 result.elapsed_s = time.monotonic() - t0
                 return result
 
@@ -175,13 +186,13 @@ class AnalysisJob:
                 result.engine_name = an.engine_name
             result.positions[ply] = an
 
-            if not an.from_cache and not board.is_game_over():
+            if not an.from_cache and not game_over[ply]:
                 computed_n += 1
                 computed_s += dt
 
             done = ply + 1
             elapsed = time.monotonic() - t0
-            eta = self._estimate_eta(ply + 1, computed_n, computed_s)
+            eta = self._estimate_eta(ply + 1, computed_n, computed_s, epds=epds, game_over=game_over)
 
             if on_position:
                 on_position(ply, an)
@@ -192,14 +203,29 @@ class AnalysisJob:
         result.elapsed_s = time.monotonic() - t0
         return result
 
-    def _estimate_eta(self, next_ply: int, computed_n: int, computed_s: float) -> Optional[float]:
-        remaining = self.boards[next_ply:]
-        if not remaining:
+    def _estimate_eta(
+        self,
+        next_ply: int,
+        computed_n: int,
+        computed_s: float,
+        epds: Optional[List[str]] = None,
+        game_over: Optional[List[bool]] = None,
+    ) -> Optional[float]:
+        if next_ply >= len(self.boards):
             return 0.0
-        to_compute = sum(
-            1 for b in remaining
-            if not b.is_game_over() and not self.engine.is_cached(b, self.depth, self.multipv)
-        )
+        if epds is not None and game_over is not None:
+            active_epds = [
+                epds[i] for i in range(next_ply, len(self.boards)) if not game_over[i]
+            ]
+            if not active_epds:
+                return 0.0
+            to_compute = self.engine.count_uncached_epds(active_epds, self.depth, self.multipv)
+        else:
+            remaining = self.boards[next_ply:]
+            to_compute = sum(
+                1 for b in remaining
+                if not b.is_game_over() and not self.engine.is_cached(b, self.depth, self.multipv)
+            )
         if to_compute == 0:
             return 0.0
         if computed_n == 0:

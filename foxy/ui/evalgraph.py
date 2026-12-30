@@ -20,8 +20,9 @@ class EvalGraph(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumHeight(90)
-        self.setMaximumHeight(110)
+        self.setLayoutDirection(Qt.LeftToRight)
+        self.setMinimumHeight(76)
+        self.setMaximumHeight(92)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setCursor(Qt.PointingHandCursor)
         self.setMouseTracking(True)

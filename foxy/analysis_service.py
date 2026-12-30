@@ -1,12 +1,14 @@
 """Serviço assíncrono de análise: thread dedicada para análise ao vivo e fila de partida inteira."""
 from __future__ import annotations
-import threading, time
+import logging, threading, time
 from dataclasses import dataclass
 from typing import List, Optional
 import chess
 from PySide6.QtCore import QObject, Signal
-from .analysis_job import AnalysisJob, GameAnalysis, JobProgress
+from .analysis_job import AnalysisJob, GameAnalysis
 from .engine import StockfishEngine, EngineError
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -49,6 +51,7 @@ class AnalysisService(QObject):
         self._quit = False
         self._token = 0
         self._job_id = 0
+        self._closing_threads: List[threading.Thread] = []
         self._thread = threading.Thread(target=self._loop, name="foxy-analysis", daemon=True)
         self._thread.start()
 
@@ -60,7 +63,7 @@ class AnalysisService(QObject):
 
     def request(self, board: chess.Board, depth: int, multipv: int, time_limit: Optional[float]) -> int:
         with self._cv:
-            if self._pending_job is not None or (
+            if self._quit or self._pending_job is not None or (
                 self._active_job is not None and not self._active_job.is_cancelled
             ):
                 return 0
@@ -70,11 +73,13 @@ class AnalysisService(QObject):
             self._cv.notify()
             return self._token
 
-    def cancel(self) -> None:
+    def cancel(self) -> int:
+        """Cancel any pending/in-flight live analysis and return the newly bumped token."""
         with self._cv:
             self._token += 1
             self._pending = None
             self._cancel.set()
+            return self._token
 
     def start_job(
         self,
@@ -84,6 +89,8 @@ class AnalysisService(QObject):
         time_limit: Optional[float],
     ) -> int:
         with self._cv:
+            if self._quit:
+                return 0
             self._token += 1
             self._pending = None
             self._cancel.set()
@@ -96,38 +103,68 @@ class AnalysisService(QObject):
             self._cv.notify()
             return self._job_id
 
-    def cancel_job(self) -> None:
+    def cancel_job(self) -> int:
+        """Cancel any pending/running full-game job and return a bumped job_id to invalidate stale signals."""
         with self._cv:
+            self._job_id += 1
             self._pending_job = None
             if self._active_job is not None:
                 self._active_job.cancel()
+            return self._job_id
+
+    def _close_engine_safe(self, eng: StockfishEngine) -> None:
+        try:
+            eng.close()
+        except Exception:
+            logger.warning("Error closing replaced StockfishEngine", exc_info=True)
 
     def set_engine(self, engine: Optional[StockfishEngine]) -> None:
         with self._cv:
             self._token += 1
+            self._job_id += 1
             self._pending = None
             self._pending_job = None
             self._cancel.set()
             if self._active_job is not None:
                 self._active_job.cancel()
             old, self.engine = self.engine, engine
+            self._closing_threads = [t for t in self._closing_threads if t.is_alive()]
         if old is not None and old is not engine:
-            old.close()
+            old._stop.set()
+            closer = threading.Thread(
+                target=self._close_engine_safe,
+                args=(old,),
+                name="foxy-engine-close",
+                daemon=True,
+            )
+            with self._cv:
+                self._closing_threads.append(closer)
+            closer.start()
 
     def shutdown(self) -> None:
         with self._cv:
             self._quit = True
+            self._token += 1
+            self._job_id += 1
             self._pending = None
             self._pending_job = None
             self._cancel.set()
             if self._active_job is not None:
                 self._active_job.cancel()
+            eng = self.engine
+            self.engine = None
+            closers = list(self._closing_threads)
+            self._closing_threads.clear()
             self._cv.notify()
-        if self.engine:
-            self.engine._stop.set()
-        self._thread.join(timeout=5)
-        if self.engine:
-            self.engine.close()
+        if eng is not None:
+            eng._stop.set()
+        if self._thread.is_alive():
+            self._thread.join(timeout=3.0)
+        if eng is not None:
+            eng.close(force=self._thread.is_alive())
+        for closer in closers:
+            if closer.is_alive():
+                closer.join(timeout=1.5)
 
     def _loop(self) -> None:
         while True:
@@ -160,6 +197,8 @@ class AnalysisService(QObject):
             last = [0.0]
 
             def on_update(a, token=req.token):
+                if self._quit or self._cancel.is_set():
+                    return
                 now = time.monotonic()
                 if now - last[0] >= 0.08:  # limita atualizações da interface
                     last[0] = now
@@ -168,9 +207,17 @@ class AnalysisService(QObject):
             try:
                 res = eng.analyse(req.board, req.depth, req.multipv, req.time_limit, on_update, self._cancel)
             except EngineError as e:
-                self.failed.emit(req.token, str(e))
+                if not self._quit and not self._cancel.is_set():
+                    self.failed.emit(req.token, str(e))
                 continue
-            if not self._cancel.is_set() or res.finished:
+            except Exception as e:
+                logger.exception("Unexpected error in live analysis worker")
+                if not self._quit and not self._cancel.is_set():
+                    self.failed.emit(req.token, str(e))
+                continue
+            if self._quit:
+                return
+            if not self._cancel.is_set():
                 self.updated.emit(req.token, res)
                 if res.finished:
                     self.finished.emit(req.token, res)
@@ -178,16 +225,26 @@ class AnalysisService(QObject):
     def _run_job(self, job_id: int, job: AnalysisJob) -> None:
         try:
             res: GameAnalysis = job.run(
-                on_position=lambda ply, an: self.job_position.emit(job_id, ply, an),
-                on_progress=lambda prog: self.job_progress.emit(job_id, prog),
+                on_position=lambda ply, an: (
+                    None if (self._quit or job.is_cancelled) else self.job_position.emit(job_id, ply, an)
+                ),
+                on_progress=lambda prog: (
+                    None if (self._quit or job.is_cancelled) else self.job_progress.emit(job_id, prog)
+                ),
             )
         except EngineError as e:
-            self.job_failed.emit(job_id, str(e))
+            if not self._quit:
+                self.job_failed.emit(job_id, str(e))
+        except Exception as e:
+            logger.exception("Unexpected error in full-game analysis job")
+            if not self._quit:
+                self.job_failed.emit(job_id, str(e))
         else:
-            if res.completed:
-                self.job_finished.emit(job_id, res)
-            else:
-                self.job_cancelled.emit(job_id, res)
+            if not self._quit:
+                if res.completed:
+                    self.job_finished.emit(job_id, res)
+                else:
+                    self.job_cancelled.emit(job_id, res)
         finally:
             with self._cv:
                 if self._active_job is job:

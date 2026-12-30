@@ -11,6 +11,7 @@ def main() -> int:
     app.setWindowIcon(create_app_icon())
     app.setStyleSheet(STYLE)
     w = MainWindow()
+    app.aboutToQuit.connect(w.service.shutdown)
     w.show()
     return app.exec()
 

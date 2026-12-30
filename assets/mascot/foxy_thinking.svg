@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <defs>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="45%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#ea580c"/>
+    </linearGradient>
+    <linearGradient id="earL" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="earR" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fffbeb"/>
+      <stop offset="65%" stop-color="#fef3c7"/>
+      <stop offset="100%" stop-color="#fde68a"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Subtle curious question-mark accent (pure vector, no text tags) -->
+  <g>
+    <path d="M 81.8 11.6 C 82.1 8.8 84.3 7.3 87.0 7.3 C 89.8 7.3 91.7 9.0 91.7 11.3 C 91.7 13.4 90.4 14.5 88.5 15.5 C 87.2 16.2 86.7 17.0 86.7 18.3 L 86.7 19.0"
+          fill="none" stroke="#fcd34d" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="86.7" cy="24.0" r="1.9" fill="#fcd34d"/>
+    <circle cx="80.5" cy="28.0" r="1.3" fill="#fef3c7" fill-opacity="0.8"/>
+  </g>
+
+  <!-- Left ear perky, right ear slightly cocked/inquisitive -->
+  <path d="M 22 44 L 18 16.5 C 17.6 13.0 21.0 11.2 24.0 13.2 L 41 27 Z" fill="url(#earL)" stroke="#7c2d12" stroke-opacity="0.35" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M 73.5 46.0 L 79.2 25.2 C 80.2 22.0 77.4 19.8 74.4 21.2 L 56.5 27.8 Z" fill="url(#earR)" stroke="#7c2d12" stroke-opacity="0.35" stroke-width="1.4" stroke-linejoin="round"/>
+  <!-- Dark inner ears -->
+  <path d="M 25 38.5 L 22.0 19.8 C 21.8 18.2 23.4 17.4 24.6 18.4 L 36.2 29 Z" fill="#2c1810"/>
+  <path d="M 70.6 41.2 L 75.0 27.0 C 75.5 25.6 74.2 24.6 72.9 25.2 L 60.6 30.2 Z" fill="#2c1810"/>
+  <!-- Tiny cream ear fluff -->
+  <path d="M 26.8 35 C 28.8 31.8 32.0 30.8 34.5 32.4 C 31.8 33.8 29.4 35.6 26.8 35 Z" fill="#fef3c7" fill-opacity="0.85"/>
+  <path d="M 69.2 37 C 67.6 33.8 64.6 32.6 62.0 33.6 C 64.6 35.2 66.8 37.2 69.2 37 Z" fill="#fef3c7" fill-opacity="0.85"/>
+
+  <!-- Head silhouette -->
+  <path d="M 48 24.0
+           C 53 24.0 58 25.0 62.5 27.6
+           C 71 32.4 76.5 40.4 78.5 48.2
+           L 84.5 53.6 C 86.2 55.1 85.4 57.7 83.2 58.3 L 79.2 59.3
+           C 77.2 68.3 69.5 76.2 58.5 80.5
+           C 53.8 82.3 50.8 83.0 48 83.0
+           C 45.2 83.0 42.2 82.3 37.5 80.5
+           C 26.5 76.2 18.8 68.3 16.8 59.3 L 12.8 58.3
+           C 10.6 57.7 9.8 55.1 11.5 53.6 L 17.5 48.2
+           C 19.5 40.4 25 32.4 33.5 27.6
+           C 38 25.0 43 24.0 48 24.0 Z"
+        fill="url(#fur)" stroke="#7c2d12" stroke-opacity="0.32" stroke-width="1.4" stroke-linejoin="round"/>
+  <!-- Cute forehead tuft -->
+  <path d="M 44 24.6 Q 46.5 19.8 49.2 23.2 Q 51.4 20.4 52.8 24.8 Z" fill="#fbbf24"/>
+
+  <!-- Cream lower cheeks & muzzle -->
+  <path d="M 13.8 55.4
+           C 18.8 51.7 26.5 50.0 34.2 52.4
+           C 39.8 54.2 44.2 57.4 48 57.4
+           C 51.8 57.4 56.2 54.2 61.8 52.4
+           C 69.5 50.0 77.2 51.7 82.2 55.4
+           L 81.2 57.6 L 78.2 58.6
+           C 76.2 67.3 68.8 75.0 58.0 79.2
+           C 53.6 80.9 50.6 81.6 48 81.6
+           C 45.4 81.6 42.4 80.9 38.0 79.2
+           C 27.2 75.0 19.8 67.3 17.8 58.6 L 14.8 57.6 Z"
+        fill="url(#cream)"/>
+
+  <!-- Subtle blush -->
+  <ellipse cx="26.5" cy="61.5" rx="5.0" ry="2.8" fill="#fb7185" fill-opacity="0.28"/>
+  <ellipse cx="69.5" cy="61.5" rx="5.0" ry="2.8" fill="#fb7185" fill-opacity="0.28"/>
+
+  <!-- Asymmetric thoughtful eyebrows (left flat/slightly furrowed, right playfully raised) -->
+  <path d="M 27.8 41.2 L 40.2 42.2" fill="none" stroke="#5c210b" stroke-width="2.7" stroke-linecap="round"/>
+  <path d="M 55.8 39.2 Q 62.0 35.0 68.2 38.6" fill="none" stroke="#5c210b" stroke-width="2.7" stroke-linecap="round"/>
+
+  <!-- Eyes glancing slightly up-right with crisp dark outline -->
+  <g>
+    <circle cx="34.2" cy="49.0" r="5.6" fill="#ffffff" stroke="#1b2230" stroke-width="1.5"/>
+    <circle cx="35.8" cy="48.0" r="3.8" fill="#1b2230"/>
+    <circle cx="34.6" cy="46.6" r="1.45" fill="#ffffff"/>
+
+    <circle cx="61.8" cy="48.6" r="5.9" fill="#ffffff" stroke="#1b2230" stroke-width="1.5"/>
+    <circle cx="63.4" cy="47.6" r="4.0" fill="#1b2230"/>
+    <circle cx="62.2" cy="46.1" r="1.5" fill="#ffffff"/>
+  </g>
+
+  <!-- Cute nose with highlight -->
+  <path d="M 43.0 60.4 C 43.0 58.8 45.2 58.3 48 58.3 C 50.8 58.3 53.0 58.8 53.0 60.4 C 53.0 62.6 50.2 65.4 48 65.4 C 45.8 65.4 43.0 62.6 43.0 60.4 Z" fill="#1b2230"/>
+  <ellipse cx="46.2" cy="60.1" rx="1.8" ry="0.95" fill="#ffffff" fill-opacity="0.55"/>
+
+  <!-- Small thoughtful wavy/side mouth -->
+  <path d="M 42.2 70.6 C 44.5 68.8 47.0 71.8 49.6 70.0 C 51.4 68.8 53.4 69.2 55.0 70.4" fill="none" stroke="#1b2230" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

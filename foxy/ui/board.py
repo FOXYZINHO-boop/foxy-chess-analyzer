@@ -341,14 +341,16 @@ class BoardWidget(QWidget):
         if self._rdrag_from is not None and self._rdrag_to is not None and self._rdrag_from != self._rdrag_to:
             self._draw_arrow(p, self._rdrag_from, self._rdrag_to, ACCENT, s)
 
-        # Move classification badge
+        # Move classification badge (clamped inside widget bounds so top rank never clips)
         if self._badge is not None:
             from .badges import badge_pixmap
             bsq, mclass = self._badge
             r = self._sq_rect(bsq)
             bsize = max(16, int(s * 0.34))
             pm = badge_pixmap(mclass, bsize)
-            p.drawPixmap(QPointF(r.right() - bsize * 0.82, r.top() - bsize * 0.18), pm)
+            bx = max(1.0, min(self.width() - bsize - 1.0, r.right() - bsize * 0.82))
+            by = max(1.0, r.top() - bsize * 0.18)
+            p.drawPixmap(QPointF(bx, by), pm)
 
         # Dragged piece on top
         if self._dragging_piece and self._drag_sq is not None and self._drag_pos is not None:
