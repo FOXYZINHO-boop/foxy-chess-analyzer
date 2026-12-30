@@ -484,6 +484,23 @@
   "mistakes.btn_next": "Next Puzzle",
   "mistakes.btn_prev": "Previous",
   "mistakes.score_fmt": "Solved: {solved}/{attempted}",
+  "mistakes.filter_theme": "Theme:",
+  "mistakes.theme_all": "All themes",
+  "mistakes.theme_hanging": "Hanging piece",
+  "mistakes.theme_fork": "Fork",
+  "mistakes.theme_pin": "Pin",
+  "mistakes.theme_skewer": "Skewer",
+  "mistakes.theme_discovered": "Discovered attack",
+  "mistakes.theme_mate": "Checkmate / Mate threat",
+  "mistakes.theme_sacrifice": "Deflection / Sacrifice",
+  "mistakes.theme_other": "Positional / Other",
+  "mistakes.srs_due_fmt": "Due: {due}  ·  Total: {total}",
+  "mistakes.srs_due_only": "Due only (SRS)",
+  "mistakes.srs_next_fmt": "Next review: {interval}",
+  "mistakes.srs_interval_now": "Later today",
+  "mistakes.srs_interval_days_fmt": "in {days}d",
+  "mistakes.srs_streak_fmt": "Streak: {streak}",
+  "mistakes.srs_all_caught_up": "All caught up! Uncheck 'Due only' to practice other mistakes.",
 
   "stats.title": "Performance & Opening Stats",
   "stats.subtitle": "Aggregated from your locally analyzed games",
@@ -502,6 +519,15 @@
   "stats.col_games": "Games",
   "stats.col_record": "W / D / L",
   "stats.col_accuracy": "Accuracy",
+  "stats.filter_date": "Period:",
+  "stats.date_all": "All time",
+  "stats.date_7d": "Last 7 days",
+  "stats.date_30d": "Last 30 days",
+  "stats.date_90d": "Last 90 days",
+  "stats.date_365d": "Last year",
+  "stats.section_trend": "Accuracy Over Time",
+  "stats.trend_empty": "Analyze at least 2 games to see your accuracy trend.",
+  "stats.trend_tip_fmt": "{date} · {label}\nAccuracy: {acc}%",
 
   "coach.name": "Foxy Coach",
   "coach.best_was_fmt": "Best: {best}",
@@ -509,6 +535,11 @@
   "coach.idle_hint": "Pick any move to hear Foxy's take on the position.",
   "coach.variation_hint": "Exploring a side line — live Stockfish is watching.",
   "coach.eval_change_fmt": "{before} → {after}",
+  "coach.blind_prompt": "Can you find a stronger move than {san}?",
+  "coach.reveal_best": "Reveal solution",
+  "coach.blind_hidden_engine": "Engine lines hidden — try finding the best move first!",
+  "coach.blind_mode_label": "Blind retry",
+  "coach.blind_mode_tip": "Hide the best move on mistakes until you try or reveal it",
 
   "coach.hung_undefended": "leaves the {piece} on {sq} undefended",
   "coach.hung_vulnerable": "leaves the {piece} on {sq} vulnerable to capture",
@@ -729,5 +760,25 @@
 
   "coach.better_was_motif_v0": "{base} Better was {best}, which {motif}.",
   "coach.better_was_motif_v1": "{base} {best} was stronger here, as it {motif}.",
-  "coach.better_was_motif_v2": "{base} Instead, {best} {motif}."
+  "coach.better_was_motif_v2": "{base} Instead, {best} {motif}.",
+
+  "coach.mate_sacrifice_v0": "Decisive {piece} sacrifice! {san} deflects the defense and forces checkmate in {moves}.",
+  "coach.mate_sacrifice_v1": "Clinical checkmate sacrifice — {san} gives up the {piece} to force mate in {moves}!",
+  "coach.mate_sacrifice_v2": "Beautiful decoy! {san} sacrifices the {piece} for forced checkmate in {moves}.",
+
+  "coach.flip_ref_v0": "{san} allows {ref}, flipping the game in your opponent's favor.",
+  "coach.flip_ref_v1": "Big turnaround: {san} runs into {ref}, handing the edge to your opponent.",
+  "coach.flip_ref_v2": "Costly slip — {san} invites {ref} and gives away a better position.",
+
+  "coach.blunder_ref_v0": "{san} allows {ref}, handing your opponent a major edge {phase_in}.",
+  "coach.blunder_ref_v1": "Heavy drop {phase_in}: {san} runs into {ref}, putting you under severe pressure.",
+  "coach.blunder_ref_v2": "{san} lets your opponent strike with {ref}, seriously hurting your position {phase_in}.",
+
+  "coach.mistake_ref_v0": "{san} allows {ref}, putting you under pressure {phase_in}.",
+  "coach.mistake_ref_v1": "Noticeable slip {phase_in}: {san} invites {ref} and weakens your position.",
+  "coach.mistake_ref_v2": "{san} gives your opponent the strong reply {ref} {phase_in}.",
+
+  "coach.inaccuracy_ref_v0": "{san} allows {ref}, giving your opponent a bit of initiative {phase_in}.",
+  "coach.inaccuracy_ref_v1": "Minor slip {phase_in}: {san} invites {ref}.",
+  "coach.inaccuracy_ref_v2": "{san} lets your opponent respond comfortably with {ref} {phase_in}."
 }

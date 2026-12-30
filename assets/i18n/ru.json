@@ -484,6 +484,23 @@
   "mistakes.btn_next": "Следующая задача",
   "mistakes.btn_prev": "Предыдущая",
   "mistakes.score_fmt": "Решено: {solved}/{attempted}",
+  "mistakes.filter_theme": "Тема:",
+  "mistakes.theme_all": "Все темы",
+  "mistakes.theme_hanging": "Незащищённая фигура",
+  "mistakes.theme_fork": "Вилка",
+  "mistakes.theme_pin": "Связка",
+  "mistakes.theme_skewer": "Сквозной удар",
+  "mistakes.theme_discovered": "Вскрытое нападение",
+  "mistakes.theme_mate": "Мат / Угроза мата",
+  "mistakes.theme_sacrifice": "Отвлечение / Жертва",
+  "mistakes.theme_other": "Позиционное / Другое",
+  "mistakes.srs_due_fmt": "К повтору: {due}  ·  Всего: {total}",
+  "mistakes.srs_due_only": "Только к повтору (SRS)",
+  "mistakes.srs_next_fmt": "Следующий повтор: {interval}",
+  "mistakes.srs_interval_now": "Позже сегодня",
+  "mistakes.srs_interval_days_fmt": "через {days} дн.",
+  "mistakes.srs_streak_fmt": "Серия: {streak}",
+  "mistakes.srs_all_caught_up": "Всё повторено! Снимите «Только к повтору», чтобы потренировать другие ошибки.",
 
   "stats.title": "Статистика и дебюты",
   "stats.subtitle": "Собрано на основе локально проанализированных партий",
@@ -502,6 +519,15 @@
   "stats.col_games": "Партии",
   "stats.col_record": "В / Н / П",
   "stats.col_accuracy": "Точность",
+  "stats.filter_date": "Период:",
+  "stats.date_all": "За всё время",
+  "stats.date_7d": "Последние 7 дней",
+  "stats.date_30d": "Последние 30 дней",
+  "stats.date_90d": "Последние 90 дней",
+  "stats.date_365d": "Последний год",
+  "stats.section_trend": "Динамика точности",
+  "stats.trend_empty": "Проанализируйте хотя бы 2 партии, чтобы увидеть динамику точности.",
+  "stats.trend_tip_fmt": "{date} · {label}\nТочность: {acc}%",
 
   "coach.name": "Тренер Foxy",
   "coach.best_was_fmt": "Лучше: {best}",
@@ -509,6 +535,11 @@
   "coach.idle_hint": "Выберите любой ход, чтобы увидеть комментарий Foxy.",
   "coach.variation_hint": "Просмотр варианта — Stockfish анализирует позицию в реальном времени.",
   "coach.eval_change_fmt": "{before} → {after}",
+  "coach.blind_prompt": "Сможете найти ход сильнее, чем {san}?",
+  "coach.reveal_best": "Показать решение",
+  "coach.blind_hidden_engine": "Линии движка скрыты — сначала попробуйте найти лучший ход!",
+  "coach.blind_mode_label": "Слепой повтор",
+  "coach.blind_mode_tip": "Скрывать лучший ход на ошибках до вашей попытки или раскрытия",
 
   "coach.hung_undefended": "оставляет фигуру ({piece}) на {sq} без защиты",
   "coach.hung_vulnerable": "оставляет фигуру ({piece}) на {sq} под боем",
@@ -729,5 +760,25 @@
 
   "coach.better_was_motif_v0": "{base} Лучше было {best}, который {motif}.",
   "coach.better_was_motif_v1": "{base} Сильнее был {best}, так как он {motif}.",
-  "coach.better_was_motif_v2": "{base} Вместо этого {best} {motif}."
+  "coach.better_was_motif_v2": "{base} Вместо этого {best} {motif}.",
+
+  "coach.mate_sacrifice_v0": "Решающая жертва фигуры ({piece})! {san} отвлекает защиту и форсирует мат в {moves}.",
+  "coach.mate_sacrifice_v1": "Точная матовая жертва — {san} отдаёт фигуру ({piece}) ради мата в {moves}!",
+  "coach.mate_sacrifice_v2": "Красивое завлечение! {san} жертвует фигуру ({piece}) с форсированным матом в {moves}.",
+
+  "coach.flip_ref_v0": "{san} допускает {ref}, переворачивая партию в пользу соперника.",
+  "coach.flip_ref_v1": "Резкий поворот: {san} наталкивается на {ref}, отдавая перевес сопернику.",
+  "coach.flip_ref_v2": "Дорогой промах — {san} допускает {ref} и упускает лучшую позицию.",
+
+  "coach.blunder_ref_v0": "{san} допускает {ref}, даря сопернику крупный перевес {phase_in}.",
+  "coach.blunder_ref_v1": "Резкое падение {phase_in}: {san} попадает под {ref} и ставит вас под тяжёлое давление.",
+  "coach.blunder_ref_v2": "{san} позволяет сопернику ударить ходом {ref}, серьёзно ухудшая вашу позицию {phase_in}.",
+
+  "coach.mistake_ref_v0": "{san} допускает {ref}, ставя вас под давление {phase_in}.",
+  "coach.mistake_ref_v1": "Заметная ошибка {phase_in}: {san} допускает {ref} и ослабляет вашу позицию.",
+  "coach.mistake_ref_v2": "{san} даёт сопернику сильный ответ {ref} {phase_in}.",
+
+  "coach.inaccuracy_ref_v0": "{san} допускает {ref}, уступая сопернику немного инициативы {phase_in}.",
+  "coach.inaccuracy_ref_v1": "Небольшой промах {phase_in}: {san} приглашает {ref}.",
+  "coach.inaccuracy_ref_v2": "{san} позволяет сопернику комфортно ответить ходом {ref} {phase_in}."
 }

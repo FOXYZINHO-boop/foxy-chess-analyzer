@@ -91,6 +91,17 @@ CREATE TABLE IF NOT EXISTS lichess_cache (
     fetched_at INTEGER NOT NULL,
     payload_json TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS mistake_srs (
+    puzzle_key TEXT PRIMARY KEY,
+    reps INTEGER NOT NULL DEFAULT 0,
+    interval_days REAL NOT NULL DEFAULT 0.0,
+    ease REAL NOT NULL DEFAULT 2.5,
+    due_at REAL NOT NULL DEFAULT 0.0,
+    last_reviewed_at REAL NOT NULL DEFAULT 0.0,
+    lapses INTEGER NOT NULL DEFAULT 0,
+    streak INTEGER NOT NULL DEFAULT 0
+);
 """
 
 
@@ -643,6 +654,123 @@ class Storage:
                 (key, int(time.time()), payload_json),
             )
 
+    # ---------- mistake spaced repetition (SRS) ----------
+    def get_srs_map(self) -> Dict[str, Dict[str, Any]]:
+        """Return all persisted SRS states keyed by ``puzzle_key``."""
+        try:
+            with self._session() as conn:
+                rows = conn.execute(
+                    """SELECT puzzle_key, reps, interval_days, ease, due_at,
+                              last_reviewed_at, lapses, streak
+                       FROM mistake_srs"""
+                ).fetchall()
+                out: Dict[str, Dict[str, Any]] = {}
+                for row in rows:
+                    out[str(row["puzzle_key"])] = {
+                        "reps": int(row["reps"]),
+                        "interval_days": float(row["interval_days"]),
+                        "ease": float(row["ease"]),
+                        "due_at": float(row["due_at"]),
+                        "last_reviewed_at": float(row["last_reviewed_at"]),
+                        "lapses": int(row["lapses"]),
+                        "streak": int(row["streak"]),
+                    }
+                return out
+        except sqlite3.DatabaseError as exc:
+            logger.warning("Failed to load mistake_srs map: %s", exc)
+            return {}
+
+    def record_srs_review(
+        self,
+        puzzle_key: str,
+        outcome: str,
+        now_ts: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        """Record a Mistake Trainer SRS review using SM-2-style scheduling."""
+        key = str(puzzle_key or "").strip()
+        if not key:
+            raise ValueError("puzzle_key must be non-empty")
+        norm_outcome = str(outcome or "").strip().lower()
+        if norm_outcome not in ("solved", "hint", "failed"):
+            raise ValueError(f"Invalid SRS outcome: {outcome!r}")
+
+        now = time.time() if now_ts is None else float(now_ts)
+
+        with self._session() as conn:
+            row = conn.execute(
+                """SELECT reps, interval_days, ease, due_at, last_reviewed_at, lapses, streak
+                   FROM mistake_srs
+                   WHERE puzzle_key = ?""",
+                (key,),
+            ).fetchone()
+
+            if row is None:
+                reps = 0
+                interval_days = 0.0
+                ease = 2.5
+                lapses = 0
+                streak = 0
+            else:
+                reps = int(row["reps"])
+                interval_days = float(row["interval_days"])
+                ease = float(row["ease"])
+                lapses = int(row["lapses"])
+                streak = int(row["streak"])
+
+            if norm_outcome == "solved":
+                streak += 1
+                reps += 1
+                if reps == 1:
+                    interval_days = 1.0
+                elif reps == 2:
+                    interval_days = 3.0
+                else:
+                    interval_days = min(90.0, round(max(1.0, interval_days) * ease, 1))
+                ease = min(2.8, round(ease + 0.1, 2))
+                due_at = now + interval_days * 86400.0
+            elif norm_outcome == "hint":
+                streak += 1
+                reps = max(1, reps)
+                if interval_days >= 1.0:
+                    interval_days = max(1.0, round(interval_days * 0.8, 1))
+                else:
+                    interval_days = 1.0
+                ease = max(1.5, round(ease - 0.1, 2))
+                due_at = now + interval_days * 86400.0
+            else:  # "failed"
+                streak = 0
+                reps = 0
+                lapses += 1
+                interval_days = 0.0
+                ease = max(1.3, round(ease - 0.2, 2))
+                due_at = now
+
+            last_reviewed_at = now
+            conn.execute(
+                """INSERT INTO mistake_srs
+                   (puzzle_key, reps, interval_days, ease, due_at, last_reviewed_at, lapses, streak)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(puzzle_key) DO UPDATE SET
+                       reps = excluded.reps,
+                       interval_days = excluded.interval_days,
+                       ease = excluded.ease,
+                       due_at = excluded.due_at,
+                       last_reviewed_at = excluded.last_reviewed_at,
+                       lapses = excluded.lapses,
+                       streak = excluded.streak""",
+                (key, reps, interval_days, ease, due_at, last_reviewed_at, lapses, streak),
+            )
+
+        return {
+            "reps": reps,
+            "interval_days": interval_days,
+            "ease": ease,
+            "due_at": due_at,
+            "last_reviewed_at": last_reviewed_at,
+            "lapses": lapses,
+            "streak": streak,
+        }
+
     # ---------- aggregated queries (stats / mistake trainer) ----------
     def list_all_analyzed_games(self, limit: int = 500) -> List[Dict[str, Any]]:
         """Return games that have saved analyses along with their latest analysis positions."""
@@ -651,10 +779,12 @@ class Storage:
                 game_rows = conn.execute(
                     """SELECT g.id AS game_id, g.source, g.source_id, g.white, g.black,
                               g.white_elo, g.black_elo, g.result, g.date, g.event,
-                              g.time_class, g.opening, g.pgn, g.updated_at,
+                              g.time_class, g.opening, g.pgn, g.created_at,
+                              g.created_at AS game_created_at, g.updated_at,
                               a.id AS analysis_id, a.engine_name, a.target_depth, a.multipv,
                               a.completed, a.white_accuracy, a.black_accuracy,
-                              a.created_at AS analyzed_at
+                              a.created_at AS analyzed_at,
+                              a.created_at AS analysis_created_at
                        FROM games g
                        INNER JOIN analyses a ON a.id = (
                            SELECT id FROM analyses

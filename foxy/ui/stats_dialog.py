@@ -1,19 +1,20 @@
-"""Opening & Phase Statistics Dashboard dialog."""
+"""Opening & Phase Statistics Dashboard dialog with date filters and accuracy trend chart."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QAbstractItemView, QDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
-    QLabel, QLineEdit, QProgressBar, QPushButton, QScrollArea, QStackedWidget,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
+    QHeaderView, QLabel, QLineEdit, QProgressBar, QPushButton, QScrollArea,
+    QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from ..i18n import is_rtl, t
 from ..review.criteria import CLASS_ORDER, class_label
 from ..stats import OverallStats, PhaseStats, compute_stats
 from ..storage import Storage
+from .accuracy_chart import AccuracyChart
 from .badges import badge_pixmap
-from .theme import ACCENT, BORDER, MUTED, PANEL, SURFACE, TEXT, TEXT_SECONDARY
+from .theme import ACCENT, BORDER, SURFACE, TEXT, TEXT_SECONDARY
 
 
 def _make_summary_card(title: str) -> tuple[QFrame, QLabel, QLabel]:
@@ -64,7 +65,7 @@ def _make_phase_card(title: str) -> tuple[QFrame, QLabel, QProgressBar, QLabel]:
 
 
 class StatsDialog(QDialog):
-    """Aggregated accuracy by phase, move quality breakdown, and top openings."""
+    """Aggregated accuracy by phase, accuracy evolution, move quality, and top openings."""
 
     def __init__(self, storage: Storage, parent=None):
         super().__init__(parent)
@@ -75,32 +76,62 @@ class StatsDialog(QDialog):
 
         self._storage = storage
 
+        self._filter_timer = QTimer(self)
+        self._filter_timer.setSingleShot(True)
+        self._filter_timer.setInterval(220)
+        self._filter_timer.timeout.connect(self._refresh)
+
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 14, 16, 14)
         root.setSpacing(10)
 
-        # Top header + player filter
-        top = QHBoxLayout()
-        top.setSpacing(10)
+        # Top header: title + subtitle
         tcol = QVBoxLayout()
         tcol.setSpacing(2)
         title_lbl = QLabel(t("stats.title"))
         title_lbl.setObjectName("title")
         sub_lbl = QLabel(t("stats.subtitle"))
         sub_lbl.setObjectName("muted")
+        sub_lbl.setWordWrap(True)
         tcol.addWidget(title_lbl)
         tcol.addWidget(sub_lbl)
-        top.addLayout(tcol, 1)
+        root.addLayout(tcol)
+
+        # Header filter bar: player filter + date period filter
+        filter_bar = QFrame()
+        filter_bar.setObjectName("card_subtle")
+        fbl = QHBoxLayout(filter_bar)
+        fbl.setContentsMargins(10, 7, 10, 7)
+        fbl.setSpacing(10)
 
         flbl = QLabel(t("stats.filter_player"))
         flbl.setObjectName("muted")
         self.filter_edit = QLineEdit()
         self.filter_edit.setPlaceholderText(t("stats.filter_placeholder"))
-        self.filter_edit.setFixedWidth(180)
-        self.filter_edit.textChanged.connect(self._refresh)
-        top.addWidget(flbl)
-        top.addWidget(self.filter_edit)
-        root.addLayout(top)
+        self.filter_edit.setMinimumWidth(140)
+        self.filter_edit.setMaximumWidth(220)
+        self.filter_edit.textChanged.connect(self._schedule_refresh)
+        self.filter_edit.returnPressed.connect(self._refresh)
+        fbl.addWidget(flbl)
+        fbl.addWidget(self.filter_edit, 1)
+
+        dlbl = QLabel(t("stats.filter_date"))
+        dlbl.setObjectName("muted")
+        self.date_cb = QComboBox()
+        self.date_cb.setMinimumWidth(135)
+        for days_val, i18n_key in (
+            (None, "stats.date_all"),
+            (7, "stats.date_7d"),
+            (30, "stats.date_30d"),
+            (90, "stats.date_90d"),
+            (365, "stats.date_365d"),
+        ):
+            self.date_cb.addItem(t(i18n_key), days_val)
+        self.date_cb.currentIndexChanged.connect(self._refresh)
+        fbl.addWidget(dlbl)
+        fbl.addWidget(self.date_cb)
+        fbl.addStretch(1)
+        root.addWidget(filter_bar)
 
         # Stack: 0 = empty state, 1 = dashboard
         self.stack = QStackedWidget()
@@ -140,6 +171,14 @@ class StatsDialog(QDialog):
         sum_row.addWidget(c_games, 1)
         sum_row.addWidget(c_acc, 1)
         dl.addLayout(sum_row)
+
+        # Section: Accuracy Over Time
+        tr_hdr = QLabel(t("stats.section_trend").upper())
+        tr_hdr.setObjectName("section")
+        dl.addWidget(tr_hdr)
+
+        self.accuracy_chart = AccuracyChart()
+        dl.addWidget(self.accuracy_chart)
 
         # Section: Accuracy by Game Phase
         ph_hdr = QLabel(t("stats.section_phases").upper())
@@ -235,9 +274,21 @@ class StatsDialog(QDialog):
 
         self._refresh()
 
+    def _schedule_refresh(self) -> None:
+        self._filter_timer.start()
+
     def _refresh(self) -> None:
-        st: OverallStats = compute_stats(self._storage, player_filter=self.filter_edit.text().strip())
+        if self._filter_timer.isActive():
+            self._filter_timer.stop()
+
+        days = self.date_cb.currentData()
+        st: OverallStats = compute_stats(
+            self._storage,
+            player_filter=self.filter_edit.text().strip(),
+            days=days,
+        )
         if st.total_games == 0:
+            self.accuracy_chart.clear()
             self.stack.setCurrentIndex(0)
             return
         self.stack.setCurrentIndex(1)
@@ -249,6 +300,8 @@ class StatsDialog(QDialog):
         self.sub_acc.setText(
             f"{t('app.white')}: {st.avg_white_accuracy:.1f}%  ·  {t('app.black')}: {st.avg_black_accuracy:.1f}%"
         )
+
+        self.accuracy_chart.set_points(st.accuracy_trend, avg_acc=st.avg_user_accuracy)
 
         for phase_key, (val_lbl, bar, meta_lbl) in self._phase_widgets.items():
             ps: PhaseStats = st.phase_stats.get(phase_key, PhaseStats(phase=phase_key))

@@ -1,6 +1,7 @@
 """Detecção tática determinística via python-chess + análise da PV do Stockfish e explicações localizadas (sem Qt)."""
 from __future__ import annotations
 import hashlib
+import re
 from typing import List, Optional, Tuple
 import chess
 from .. import evalutil
@@ -32,6 +33,7 @@ __all__ = [
     "detect_move_motif",
     "detect_move_themes",
     "explain_move",
+    "explain_move_blind",
 ]
 
 _PIECE_I18N_KEY = {
@@ -187,7 +189,16 @@ def _detect_skewer(after: chess.Board, to_sq: int, mover: chess.Color) -> Option
     piece = after.piece_at(to_sq)
     if piece is None or piece.piece_type not in (chess.BISHOP, chess.ROOK, chess.QUEEN):
         return None
+    legal_moves = list(after.legal_moves)
+    if not legal_moves:
+        return None
+    # Nunca é espeto se todas as respostas legais capturam a peça atacante (ex.: 16. Qb8+ Nxb8)
+    if all(m.to_square == to_sq for m in legal_moves):
+        return None
     att_val = PIECE_VAL[piece.piece_type]
+    # Nunca é espeto se a peça atacante pode ser capturada com lucro (SEE >= valor da peça)
+    if static_exchange_eval(after, to_sq) >= att_val:
+        return None
     for sq in after.attacks(to_sq):
         front = after.piece_at(sq)
         if front is None or front.color != opp:
@@ -202,13 +213,74 @@ def _detect_skewer(after: chess.Board, to_sq: int, mover: chess.Color) -> Option
             if behind is None:
                 continue
             if behind.color == opp and PIECE_VAL[behind.piece_type] >= 300 and PIECE_VAL[behind.piece_type] < front_val:
-                if front.piece_type == chess.KING or not after.is_attacked_by(opp, bsq) or PIECE_VAL[behind.piece_type] >= att_val:
+                # Verifica se o alvo traseiro não está trivialmente defendido por outra peça
+                behind_other_def = bool(int(after.attackers(opp, bsq)) & ~chess.BB_SQUARES[sq])
+                if not behind_other_def or PIECE_VAL[behind.piece_type] > att_val:
                     return t(
                         "tactics.motif_skewer",
                         front=_piece_name(front.piece_type),
                         behind=_piece_name(behind.piece_type),
                     )
             break
+    return None
+
+
+def _has_mate_in_one(board: chess.Board) -> bool:
+    """Retorna True se o lado a jogar em `board` tem xeque-mate em 1 lance."""
+    for m in board.legal_moves:
+        b2 = board.copy(stack=False)
+        b2.push(m)
+        if b2.is_checkmate():
+            return True
+    return False
+
+
+def _detect_forced_mate_sacrifice(
+    board_before: chess.Board,
+    after: chess.Board,
+    move: chess.Move,
+    mover: chess.Color,
+    mate_after: Optional[int] = None,
+) -> Optional[Tuple[chess.PieceType, int]]:
+    """Detecta sacrifício de desvio/atração que força captura em `to_square` levando a mate imediato.
+
+    Funciona mesmo sem MultiPV ou sem `an_after` (ex.: 16. Qb8+ Nxb8 17. Rd8#).
+    Retorna `(sacrificed_piece_type, moves_to_mate)` ou `None`.
+    """
+    moved = board_before.piece_at(move.from_square)
+    if moved is None or moved.color != mover or move.promotion is not None or PIECE_VAL[moved.piece_type] < 300:
+        return None
+    if after.is_game_over():
+        return None
+    cap_val = captured_value(board_before, move)
+    if static_exchange_eval(after, move.to_square) - cap_val < 180:
+        return None
+
+    legal_moves = list(after.legal_moves)
+    if not legal_moves:
+        return None
+    caps_on_sq = [m for m in legal_moves if m.to_square == move.to_square]
+    if not caps_on_sq:
+        return None
+
+    all_force_capture = len(caps_on_sq) == len(legal_moves)
+
+    # 1) Verificação direta no tabuleiro: toda resposta legal (com captura forçada em to_square) leva a mate em 1
+    if len(legal_moves) <= 6:
+        all_mate_1 = True
+        for reply in legal_moves:
+            b_rep = after.copy(stack=False)
+            b_rep.push(reply)
+            if not _has_mate_in_one(b_rep):
+                all_mate_1 = False
+                break
+        if all_mate_1 and (all_force_capture or after.is_check()):
+            return moved.piece_type, 1
+
+    # 2) Motor confirma mate em 1 ou 2 após captura forçada em to_square
+    if mate_after is not None and 1 <= mate_after <= 2 and all_force_capture:
+        return moved.piece_type, mate_after
+
     return None
 
 
@@ -624,9 +696,9 @@ def detect_move_motif(
     checks = [
         lambda: _detect_fork(after, move.to_square, mover),
         lambda: _detect_discovered(before, after, move, mover),
+        lambda: _detect_deflection_or_overload(before, after, move, mover),
         lambda: _detect_skewer(after, move.to_square, mover),
         lambda: _detect_pin(before, after, move.to_square, mover),
-        lambda: _detect_deflection_or_overload(before, after, move, mover),
         lambda: _detect_removing_defender(before, after, move, mover),
         lambda: _detect_promotion_or_passed_pawn(before, after, move, mover, phase=phase),
         lambda: _detect_zwischenzug(before, after, move, prev_move, prev_captured_val),
@@ -904,6 +976,7 @@ def explain_move(
         hung_txt = _format_hung_reason(hung_info[0], hung_info[1], hung_info[2]) if hung_info else None
 
         ref_pv = after_line.pv if (after_line and after_line.pv) else ()
+        ref_move_txt = _format_pv(after, ref_pv[:1]) if (ref_pv and ref_pv[0] in after.legal_moves) else ""
         ref_reason: Optional[str] = None
         if ref_pv:
             ref_motif = _inspect_pv_motif(after, ref_pv, opp, max_plies=3)
@@ -974,6 +1047,11 @@ def explain_move(
                     "coach.flip_reason", 3, board_before, played_move,
                     san=played_san, reason=primary_reason,
                 )
+            elif ref_move_txt:
+                base = _pick_t(
+                    "coach.flip_ref", 3, board_before, played_move,
+                    san=played_san, ref=ref_move_txt,
+                )
             else:
                 base = _pick_t(
                     "coach.flip_eval", 3, board_before, played_move,
@@ -1024,7 +1102,24 @@ def explain_move(
                 best_already_named=reason_names_best,
             )
 
-        # 8) Fallback honesto: sem motivo tático confirmado -> explica apenas a queda e a melhor linha
+        # 8) Refutação concreta do adversário na PV (sem inventar motivos inexistentes)
+        if ref_move_txt:
+            if move_class == MoveClass.ERRO_GRAVE:
+                prefix = "coach.blunder_ref"
+            elif move_class == MoveClass.ERRO:
+                prefix = "coach.mistake_ref"
+            else:
+                prefix = "coach.inaccuracy_ref"
+            base = _pick_t(
+                prefix, 3, board_before, played_move,
+                san=played_san, ref=ref_move_txt, phase_in=phase_in,
+            )
+            return _append_best_followup(
+                base, board_before, played_move, best_move, best_san,
+                best_line, after_line, mover, cur_phase,
+            )
+
+        # 9) Fallback honesto: sem motivo tático confirmado e sem PV -> explica a queda e a melhor linha
         if move_class == MoveClass.ERRO_GRAVE:
             prefix = "coach.blunder_eval"
         elif move_class == MoveClass.ERRO:
@@ -1108,6 +1203,16 @@ def explain_move(
         and eff_wp_after is not None
         and eff_wp_after >= 0.68
     )
+
+    # Sacrifício de desvio/atração para xeque-mate imediato mesmo quando classificado como Ótimo ou Melhor
+    # (ex.: cache parcial sem MultiPV em 16. Qb8+ Nxb8 17. Rd8#).
+    if move_class in (MoveClass.OTIMO, MoveClass.MELHOR):
+        mate_sac = _detect_forced_mate_sacrifice(board_before, after, played_move, mover, mate_after=mate_after)
+        if mate_sac is not None:
+            return _pick_t(
+                "coach.mate_sacrifice", 3, board_before, played_move,
+                san=played_san, piece=_piece_name(mate_sac[0]), moves=_moves_txt(mate_sac[1]),
+            )
 
     if move_class == MoveClass.OTIMO:
         defensive = wp_second is not None and wp_second <= 0.35 and (eff_wp_after is None or eff_wp_after < 0.62)
@@ -1225,3 +1330,156 @@ def explain_move(
         "coach.good", 3, board_before, played_move,
         san=played_san, phase_in=phase_in,
     )
+
+
+def _contains_san_leak(text: str, best_san: str, played_san: str) -> bool:
+    """Retorna True se `best_san` (ou sua forma sem +/#) vazar no texto sem spoiler."""
+    if not best_san or best_san == played_san:
+        return False
+    scrubbed = text.replace(played_san, "")
+    for tok in (best_san, best_san.rstrip("+#")):
+        if not tok:
+            continue
+        if re.search(rf"(?<![A-Za-z0-9]){re.escape(tok)}(?![A-Za-z0-9])", scrubbed):
+            return True
+    return False
+
+
+def explain_move_blind(
+    board_before: chess.Board,
+    played_move: chess.Move,
+    move_class: MoveClass,
+    an_before: Optional[PositionAnalysis],
+    an_after: Optional[PositionAnalysis],
+    phase: Optional[GamePhase] = None,
+    wp_after: Optional[float] = None,
+    wp_before: Optional[float] = None,
+) -> str:
+    """Explicação sem spoiler para Blind Retry (apenas para BAD_CLASSES; vazia para lances bons).
+
+    Explica POR QUE o lance jogado é fraco (peça pendurada + casa, mate permitido, resposta concreta
+    do adversário ou queda de avaliação) SEM NUNCA mencionar `best_san` ou a linha recomendada.
+    """
+    if move_class not in BAD_CLASSES:
+        return ""
+
+    mover = board_before.turn
+    opp = not mover
+    played_san = board_before.san(played_move)
+    after = board_before.copy(stack=False)
+    after.push(played_move)
+
+    best_line = an_before.top if an_before and an_before.top else None
+    after_line = an_after.top if an_after and an_after.top else None
+    best_move = best_line.best if best_line else None
+    best_san = board_before.san(best_move) if best_move and best_move in board_before.legal_moves else ""
+
+    cur_phase = phase if phase is not None else detect_game_phase(board_before, ply=board_before.ply())
+    phase_in = _phase_in_label(cur_phase)
+    eff_wp_before = wp_before if wp_before is not None else _line_wp_for_mover(best_line, mover)
+    eff_wp_after = wp_after if wp_after is not None else _line_wp_for_mover(after_line, mover)
+
+    sign = 1 if mover == chess.WHITE else -1
+    mate_before = (best_line.mate * sign) if (best_line and best_line.mate is not None) else None
+    mate_after = (after_line.mate * sign) if (after_line and after_line.mate is not None) else None
+
+    allows_mate = mate_after is not None and mate_after < 0 and (mate_before is None or mate_before > 0)
+    misses_mate = mate_before is not None and mate_before > 0 and (mate_after is None or mate_after <= 0)
+
+    body = ""
+    if allows_mate and mate_after is not None:
+        body = _pick_t(
+            "coach.allows_mate", 3, board_before, played_move,
+            san=played_san, moves=_moves_txt(mate_after),
+        )
+    elif misses_mate and mate_before is not None:
+        body = _pick_t(
+            "coach.misses_mate_nobest", 3, board_before, played_move,
+            san=played_san, moves=_moves_txt(mate_before),
+        )
+    else:
+        still_winning = (
+            move_class in (MoveClass.IMPRECISAO, MoveClass.ERRO)
+            and eff_wp_after is not None
+            and eff_wp_after >= 0.78
+        )
+        flips_game = (
+            move_class in (MoveClass.ERRO_GRAVE, MoveClass.ERRO)
+            and eff_wp_before is not None
+            and eff_wp_after is not None
+            and eff_wp_before >= 0.62
+            and eff_wp_after <= 0.38
+        )
+
+        hung_info = _detect_hung_piece_info(board_before, after, played_move, mover, best_move=best_move)
+        hung_txt = _format_hung_reason(hung_info[0], hung_info[1], hung_info[2]) if hung_info else None
+
+        ref_pv = after_line.pv if (after_line and after_line.pv) else ()
+        ref_move_txt = _format_pv(after, ref_pv[:1]) if (ref_pv and ref_pv[0] in after.legal_moves) else ""
+        ref_reason: Optional[str] = None
+        if ref_pv:
+            ref_motif = _inspect_pv_motif(after, ref_pv, opp, max_plies=3)
+            if ref_motif:
+                ref_reason = t("coach.reason_allows_motif", ref_san=ref_motif[0], motif=ref_motif[1])
+            else:
+                delta_after = _pv_material_delta(after, ref_pv, mover, max_plies=6)
+                if delta_after <= -250:
+                    ref_short = _format_pv(after, ref_pv[:4])
+                    ref_reason = t("coach.reason_allows_mat_loss", pv=ref_short)
+
+        king_reason = _detect_king_safety_drop(board_before, after, mover, ref_pv=ref_pv, phase=cur_phase)
+        passed_reason = _detect_allowed_passed_pawn(board_before, after, mover, ref_pv=ref_pv)
+        primary_reason = ref_reason or king_reason or passed_reason
+
+        if still_winning:
+            body = _pick_t(
+                "coach.inacc_winning_nobest", 3, board_before, played_move,
+                san=played_san,
+            )
+        elif hung_txt is not None:
+            prefix = "coach.flip_hung" if flips_game else "coach.blunder_hung"
+            body = _pick_t(prefix, 3, board_before, played_move, san=played_san, hung=hung_txt)
+        elif flips_game:
+            if primary_reason:
+                body = _pick_t("coach.flip_reason", 3, board_before, played_move, san=played_san, reason=primary_reason)
+            elif ref_move_txt:
+                body = _pick_t("coach.flip_ref", 3, board_before, played_move, san=played_san, ref=ref_move_txt)
+            else:
+                body = _pick_t("coach.flip_eval", 3, board_before, played_move, san=played_san)
+        elif move_class == MoveClass.PERDIDO:
+            if primary_reason:
+                body = _pick_t("coach.miss_reason", 3, board_before, played_move, san=played_san, reason=primary_reason)
+            else:
+                body = _pick_t("coach.miss_eval", 3, board_before, played_move, san=played_san, phase_in=phase_in)
+        elif primary_reason:
+            if move_class == MoveClass.ERRO_GRAVE:
+                prefix = "coach.blunder_reason"
+            elif move_class == MoveClass.ERRO:
+                prefix = "coach.mistake_reason"
+            else:
+                prefix = "coach.inaccuracy_reason"
+            body = _pick_t(prefix, 3, board_before, played_move, san=played_san, reason=primary_reason)
+        elif ref_move_txt:
+            if move_class == MoveClass.ERRO_GRAVE:
+                prefix = "coach.blunder_ref"
+            elif move_class == MoveClass.ERRO:
+                prefix = "coach.mistake_ref"
+            else:
+                prefix = "coach.inaccuracy_ref"
+            body = _pick_t(prefix, 3, board_before, played_move, san=played_san, ref=ref_move_txt, phase_in=phase_in)
+        else:
+            if move_class == MoveClass.ERRO_GRAVE:
+                prefix = "coach.blunder_eval"
+            elif move_class == MoveClass.ERRO:
+                prefix = "coach.mistake_eval"
+            else:
+                prefix = "coach.inaccuracy_eval"
+            body = _pick_t(prefix, 3, board_before, played_move, san=played_san, phase_in=phase_in)
+
+    prompt = t("coach.blind_prompt", san=played_san)
+    result = f"{body} {prompt}".strip() if body else prompt
+
+    # Salvaguarda final: nunca vazar `best_san` na explicação às cegas
+    if _contains_san_leak(result, best_san, played_san):
+        return prompt
+    return result

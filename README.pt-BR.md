@@ -2,7 +2,7 @@
 
 **Um aplicativo desktop gratuito, leve e offline para revisar suas partidas de xadrez com Stockfish 19.**
 
-> 🇺🇸 **[Read in English (README.md)](README.md)**
+> 🇺🇸 **[Read in English (README.md)](README.md)**  ·  📋 **[Histórico de versões / Changelog (v1.0.0 → v2.3.0)](CHANGELOG.md)**
 
 > **Licença Open-Source (GPLv3):** O Foxy Chess Analyzer é **software livre e de código aberto** sob a **[GNU General Public License v3.0 (GPLv3)](LICENSE)**, garantindo total compatibilidade de licença com o Stockfish e o `python-chess`. Créditos e avisos de terceiros estão em [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
@@ -21,12 +21,12 @@ Acreditamos que estudar suas próprias partidas de xadrez deve ser **gratuito, r
 - **Interface Escura Premium Redesenhada:** Visual escuro refinado, limpo e confortável para longas sessões de estudo, com leitura clara da barra de avaliação e controles intuitivos.
 - **6 Idiomas Integrados:** **English** (padrão na primeira abertura), **Português**, **Español**, **Русский**, **简体中文** e **العربية** (com suporte completo a layout da direita para a esquerda / RTL). Troque de idioma quando quiser direto no app.
 - **5 Conjuntos de Peças e 5 Temas de Tabuleiro:** Personalize o visual no seletor **Tabuleiro e Peças** com prévia ao vivo — 5 conjuntos de peças (**Classic cburnett**, **Neo Tournament**, **Carved Wood**, **Minimalist Modern**, **Editorial Ink**) e 5 temas de cores (**Classic Wood**, **Tournament Green**, **Ocean Slate**, **Walnut Dark**, **Obsidian Night**).
-- **Raposinha Coach (Explicador de Lances 100% Offline):** Mascote raposinha com 4 expressões (*feliz, tranquila, pensativa, surpresa*) explicando cada lance em linguagem natural nos 6 idiomas — detectando peça pendurada com a casa exata, golpes táticos, queda de segurança do rei, peões passados, mates forçados e contexto prático da partida sem nenhuma chave de API paga.
+- **Raposinha Coach + Tentativa às Cegas (100% Offline):** Mascote raposinha com 4 expressões (*feliz, tranquila, pensativa, surpresa*) explicando cada lance de forma concreta (mostrando inclusive a refutação do adversário) nos 6 idiomas — com **tentativa às cegas** que oculta o melhor lance, a seta verde e o motor até você tentar ou clicar em **Revelar solução**.
 - **10 Badges Vetoriais Redesenhados:** Novos ícones circulares SVG de alto contraste para Brilhante (`!!`), Ótimo (`!`), Melhor (`★`), Excelente, Bom, Livro, Imprecisão (`?!`), Erro (`?`), Perdido (`×`) e Erro grave (`??`), nítidos em qualquer tamanho.
 - **Pacotes de Sons de Madeira (Novo Limpo vs. Clássico Antigo):** Novos sons de madeira limpos sem chiado preservando o pacote antigo intacto — alternáveis em Configurações (incluindo seletor independente de **Som de captura: Novo vs. Antigo**, volume, mudo e botões de teste).
 - **Árvore de Variantes Multinível Persistida e PGN Completo:** Explore variantes irmãs ilimitadas e subvariantes aninhadas diretamente no tabuleiro, promova ou exclua ramos pelo menu de contexto sem alterar a linha principal nem o cache do Game Review, com salvamento automático no SQLite e exportação/reimportação completa em PGN `( ... )` (`Ctrl+S`).
-- **Treinador de Erros em Flashcards (`Ctrl+M`):** Pratique seus próprios erros graves, erros e lances perdidos das partidas analisadas em formato de quebra-cabeças interativos com dica, solução e pontuação.
-- **Painel de Estatísticas e Aberturas (`Ctrl+T`):** Acompanhe sua precisão por fase (**Abertura / Meio-jogo / Final**), distribuição da qualidade dos lances e suas aberturas mais jogadas.
+- **Treinador de Erros com Repetição Espaçada (`Ctrl+M`):** Pratique seus próprios erros graves, erros e lances perdidos com **repetição espaçada (SRS / SM-2)**, **filtros por tema tático**, priorização de exercícios vencidos, dicas, solução e sequência de acertos.
+- **Evolução da Precisão e Estatísticas (`Ctrl+T`):** Acompanhe sua **evolução da precisão ao longo do tempo** em gráfico interativo com **filtros por data** (*7d / 30d / 90d / 1 ano / Todo o período*), precisão por fase (**Abertura / Meio-jogo / Final**), qualidade dos lances e aberturas mais jogadas.
 - **Barra e Gráfico de Avaliação Interativos:** Clique no gráfico ou nas pílulas de classificação para saltar direto aos lances decisivos.
 - **Explicações Táticas Locais (sem IA paga):** Identifica garfos, cravadas, espetos, ataques/xeques descobertos, desvio/sobrecarga, eliminação do defensor, peças presas, peças penduradas (com SEE real), peões passados e mates forçados.
 - **Importação Prática e Histórico Local:** Partida de exemplo em 1 clique (*Opera Game*), aba **Colar PGN**, importação pública da API do **Lichess (`Ctrl+L`)** (por usuário ou URL/ID da partida, sem login), importação pública do **Chess.com (`Ctrl+I`)** (sem pedir senha), editor visual de posições (FEN), exportação de PGN anotado, base com **3.865 aberturas ECO** e banco local SQLite.

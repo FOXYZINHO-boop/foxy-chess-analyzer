@@ -4,15 +4,34 @@ from __future__ import annotations
 import io
 import math
 import re
+import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from datetime import date, datetime, timedelta, timezone
+from typing import Dict, List, Optional, Set, Tuple
 import chess
 import chess.pgn
 
 from . import evalutil
 from .review.criteria import CLASS_ORDER, MoveClass
 from .review.phase import GamePhase, detect_game_phase
+from .review.sacrifice import (
+    PIECE_VAL,
+    captured_value,
+    is_sacrifice,
+    static_exchange_eval,
+)
 from .storage import Storage
+
+PUZZLE_THEMES: Tuple[str, ...] = (
+    "hanging",
+    "fork",
+    "pin",
+    "skewer",
+    "discovered",
+    "mate",
+    "sacrifice",
+    "other",
+)
 
 _MISTAKE_CLASSES = frozenset({
     MoveClass.ERRO_GRAVE.value,
@@ -24,6 +43,18 @@ _MISTAKE_CLASSES = frozenset({
 })
 
 _ECO_PREFIX_RE = re.compile(r"^([A-E]\d{2})\s*(.*)$")
+_PGN_DATE_RE = re.compile(r"^(\d{4})[.\-/](\d{2})[.\-/](\d{2})$")
+_ISO_TS_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}:\d{2}))?")
+
+_THEME_TEXT_PATTERNS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
+    ("mate", re.compile(r"\b(?:checkmate|mate)\b|xeque-mate|jaque mate|\bмат\b|将杀|كش مات", re.IGNORECASE)),
+    ("fork", re.compile(r"\bfork(?:s|ed|ing)?\b|garfo|ataque duplo|ataque doble|horquilla|вилк|捉双|شوكة", re.IGNORECASE)),
+    ("pin", re.compile(r"\bpin(?:s|ned|ning)?\b|cravad|clavad|связк|牵制|تثبيت", re.IGNORECASE)),
+    ("skewer", re.compile(r"\bskewer(?:s|ed|ing)?\b|espeto|enfilada|rayos x|сквозн|串击|سيخ", re.IGNORECASE)),
+    ("discovered", re.compile(r"\bdiscovered\b|descobert|descubiert|вскрыт|闪击|闪将|كشف", re.IGNORECASE)),
+    ("hanging", re.compile(r"\b(?:hanging|undefended)\b|pendurad|en el aire|indefens|висит|悬空|معلقة", re.IGNORECASE)),
+    ("sacrifice", re.compile(r"\bsacrif\w*|жертв|弃子|تضحية", re.IGNORECASE)),
+)
 
 
 @dataclass(frozen=True)
@@ -41,6 +72,22 @@ class MistakePuzzle:
     eval_drop_cp: int
     side_to_move: str      # "white" | "black"
     explanation: str
+    puzzle_key: str = ""
+    themes: Tuple[str, ...] = ()
+    srs_due: bool = True
+    srs_streak: int = 0
+    srs_interval_days: float = 0.0
+    srs_due_at: float = 0.0
+
+
+@dataclass(frozen=True)
+class AccuracyPoint:
+    date_label: str        # e.g. "2026-12-20"
+    sort_key: str          # ISO sortable key "YYYY-MM-DD HH:MM:SS"
+    game_label: str
+    accuracy: float
+    result: str            # "win" | "draw" | "loss" | "other"
+    game_id: int
 
 
 @dataclass(frozen=True)
@@ -78,6 +125,7 @@ class OverallStats:
     phase_stats: Dict[str, PhaseStats] = field(default_factory=dict)
     move_class_counts: Dict[str, int] = field(default_factory=dict)
     top_openings: List[OpeningStats] = field(default_factory=list)
+    accuracy_trend: List[AccuracyPoint] = field(default_factory=list)
 
 
 def _move_accuracy(wp_loss: float) -> float:
@@ -140,17 +188,331 @@ def _game_label(row: dict) -> str:
     return f"{w} vs {b}"
 
 
+def _ray_squares_beyond(origin: int, through: int) -> List[int]:
+    """Squares strictly beyond ``through`` along the ray from ``origin``."""
+    of, or_ = chess.square_file(origin), chess.square_rank(origin)
+    tf, tr = chess.square_file(through), chess.square_rank(through)
+    df, dr = tf - of, tr - or_
+    step_f = (1 if df > 0 else -1) if df != 0 else 0
+    step_r = (1 if dr > 0 else -1) if dr != 0 else 0
+    if df != 0 and dr != 0 and abs(df) != abs(dr):
+        return []
+    res: List[int] = []
+    f, r = tf + step_f, tr + step_r
+    while 0 <= f <= 7 and 0 <= r <= 7:
+        res.append(chess.square(f, r))
+        f += step_f
+        r += step_r
+    return res
+
+
+def _move_creates_fork(after: chess.Board, to_sq: int, mover: chess.Color) -> bool:
+    opp = not mover
+    piece = after.piece_at(to_sq)
+    if piece is None:
+        return False
+    att_val = PIECE_VAL[piece.piece_type]
+    checkers = list(after.checkers())
+    if len(checkers) < 2 and static_exchange_eval(after, to_sq) >= att_val and att_val >= 300:
+        return False
+    targets = 0
+    for sq in after.attacks(to_sq):
+        p = after.piece_at(sq)
+        if p is None or p.color != opp:
+            continue
+        pval = PIECE_VAL[p.piece_type]
+        if p.piece_type == chess.KING:
+            targets += 1
+        elif pval >= 300 and (pval > att_val or not after.is_attacked_by(opp, sq)):
+            targets += 1
+    return targets >= 2
+
+
+def _move_creates_pin(
+    before: chess.Board,
+    after: chess.Board,
+    to_sq: int,
+    mover: chess.Color,
+) -> bool:
+    opp = not mover
+    piece = after.piece_at(to_sq)
+    if piece is None or piece.piece_type not in (chess.BISHOP, chess.ROOK, chess.QUEEN):
+        return False
+    att_val = PIECE_VAL[piece.piece_type]
+
+    for sq in after.attacks(to_sq):
+        p = after.piece_at(sq)
+        if p and p.color == opp and PIECE_VAL[p.piece_type] >= 300:
+            if after.is_pinned(opp, sq) and not before.is_pinned(opp, sq):
+                opp_king = after.king(opp)
+                if opp_king is not None and opp_king in _ray_squares_beyond(to_sq, sq):
+                    return True
+
+    for sq in after.attacks(to_sq):
+        front = after.piece_at(sq)
+        if front is None or front.color != opp or front.piece_type not in (chess.KNIGHT, chess.BISHOP, chess.ROOK):
+            continue
+        fval = PIECE_VAL[front.piece_type]
+        for bsq in _ray_squares_beyond(to_sq, sq):
+            behind = after.piece_at(bsq)
+            if behind is None:
+                continue
+            if (
+                behind.color == opp
+                and behind.piece_type in (chess.QUEEN, chess.ROOK)
+                and PIECE_VAL[behind.piece_type] > fval
+                and (PIECE_VAL[behind.piece_type] > att_val or not after.is_attacked_by(opp, bsq))
+            ):
+                was_same = before.piece_at(to_sq) == piece and before.piece_at(sq) == front
+                if not was_same:
+                    return True
+            break
+    return False
+
+
+def _move_creates_skewer(after: chess.Board, to_sq: int, mover: chess.Color) -> bool:
+    opp = not mover
+    piece = after.piece_at(to_sq)
+    if piece is None or piece.piece_type not in (chess.BISHOP, chess.ROOK, chess.QUEEN):
+        return False
+    att_val = PIECE_VAL[piece.piece_type]
+    if len(list(after.checkers())) < 2 and static_exchange_eval(after, to_sq) >= att_val:
+        return False
+    for sq in after.attacks(to_sq):
+        front = after.piece_at(sq)
+        if front is None or front.color != opp:
+            continue
+        if front.piece_type not in (chess.KING, chess.QUEEN, chess.ROOK):
+            continue
+        front_val = 10000 if front.piece_type == chess.KING else PIECE_VAL[front.piece_type]
+        if front.piece_type != chess.KING and att_val > front_val and after.is_attacked_by(opp, sq):
+            continue
+        for bsq in _ray_squares_beyond(to_sq, sq):
+            behind = after.piece_at(bsq)
+            if behind is None:
+                continue
+            if (
+                behind.color == opp
+                and PIECE_VAL[behind.piece_type] >= 300
+                and PIECE_VAL[behind.piece_type] < front_val
+            ):
+                if (
+                    front.piece_type == chess.KING
+                    or not after.is_attacked_by(opp, bsq)
+                    or PIECE_VAL[behind.piece_type] >= att_val
+                ):
+                    return True
+            break
+    return False
+
+
+def _move_creates_discovered(
+    before: chess.Board,
+    after: chess.Board,
+    move: chess.Move,
+    mover: chess.Color,
+) -> bool:
+    opp = not mover
+    if after.is_check() and after.king(opp) is not None:
+        checkers = list(after.checkers())
+        if len(checkers) >= 2 or any(sq != move.to_square for sq in checkers):
+            return True
+    for pt in (chess.BISHOP, chess.ROOK, chess.QUEEN):
+        for sq in after.pieces(pt, mover):
+            if sq == move.to_square:
+                continue
+            new_attacks = after.attacks(sq) & ~before.attacks(sq)
+            for tsq in new_attacks:
+                tp = after.piece_at(tsq)
+                if tp and tp.color == opp:
+                    tval = PIECE_VAL[tp.piece_type]
+                    if tval >= 500 or (tval >= 300 and not after.is_attacked_by(opp, tsq)):
+                        return True
+    return False
+
+
+def _collect_move_tactics(
+    before: chess.Board,
+    move: chess.Move,
+    found: Set[str],
+) -> chess.Board:
+    mover = before.turn
+    after = before.copy(stack=False)
+    after.push(move)
+    if after.is_checkmate():
+        found.add("mate")
+    if _move_creates_fork(after, move.to_square, mover):
+        found.add("fork")
+    if _move_creates_pin(before, after, move.to_square, mover):
+        found.add("pin")
+    if _move_creates_skewer(after, move.to_square, mover):
+        found.add("skewer")
+    if _move_creates_discovered(before, after, move, mover):
+        found.add("discovered")
+    return after
+
+
+def _has_hanging_theme(
+    board_before: chess.Board,
+    played_move: chess.Move,
+    best_move: chess.Move,
+    after_played: chess.Board,
+    after_best: chess.Board,
+) -> bool:
+    mover = board_before.turn
+    opp = not mover
+
+    # 1) Played move left a friendly piece (>= 300 cp) hanging/losing material via SEE
+    cap_val = captured_value(board_before, played_move)
+    for sq, pc in after_played.piece_map().items():
+        if pc.color != mover or PIECE_VAL[pc.piece_type] < 300:
+            continue
+        see_after = static_exchange_eval(after_played, sq)
+        if see_after - cap_val < 220:
+            continue
+        if sq == best_move.from_square:
+            best_see = static_exchange_eval(after_best, best_move.to_square)
+        elif after_best.piece_at(sq) == pc:
+            best_see = static_exchange_eval(after_best, sq)
+        else:
+            best_see = 0
+        if see_after - best_see >= 150:
+            return True
+
+    # 2) Best move captured an undefended enemy piece (>= 300 cp) cleanly
+    cap = board_before.piece_at(best_move.to_square)
+    if cap is not None and cap.color == opp and PIECE_VAL[cap.piece_type] >= 300:
+        if not board_before.is_attacked_by(opp, best_move.to_square):
+            if static_exchange_eval(after_best, best_move.to_square) == 0:
+                return True
+
+    return False
+
+
+def _classify_puzzle_themes(
+    board_before: chess.Board,
+    played_move: chess.Move,
+    best_move: chess.Move,
+    pos_before: Optional[dict],
+    pos_after: Optional[dict],
+    explanation: str = "",
+) -> Tuple[str, ...]:
+    """Deterministically tag a mistake puzzle with canonical theme codes from ``PUZZLE_THEMES``."""
+    found: Set[str] = set()
+    mover = board_before.turn
+    sign = 1 if mover == chess.WHITE else -1
+
+    # Inspect missed best move
+    after_best = _collect_move_tactics(board_before, best_move, found)
+
+    # Check if best move is a tactical sacrifice
+    try:
+        if is_sacrifice(board_before, best_move, min_sac_cp=180):
+            found.add("sacrifice")
+    except Exception:
+        pass
+
+    # Inspect played move & opponent's best refutation from pos_after
+    after_played = board_before.copy(stack=False)
+    after_played.push(played_move)
+
+    if _has_hanging_theme(board_before, played_move, best_move, after_played, after_best):
+        found.add("hanging")
+
+    lines_before = (pos_before.get("lines") if pos_before else None) or []
+    if lines_before:
+        m_before = lines_before[0].get("mate")
+        if m_before is not None and (int(m_before) * sign) > 0:
+            found.add("mate")
+
+    lines_after = (pos_after.get("lines") if pos_after else None) or []
+    if lines_after:
+        top_after = lines_after[0]
+        m_after = top_after.get("mate")
+        if m_after is not None and (int(m_after) * sign) < 0:
+            found.add("mate")
+        ref_pv = top_after.get("pv") or []
+        if ref_pv:
+            try:
+                ref_move = chess.Move.from_uci(str(ref_pv[0]))
+                if ref_move in after_played.legal_moves:
+                    _collect_move_tactics(after_played, ref_move, found)
+            except ValueError:
+                pass
+
+    # Multilingual explanation cues as secondary signal (e.g. deeper PV motifs)
+    expl = (explanation or "").strip()
+    if expl:
+        for code, pattern in _THEME_TEXT_PATTERNS:
+            if pattern.search(expl):
+                found.add(code)
+
+    ordered = tuple(code for code in PUZZLE_THEMES if code != "other" and code in found)
+    return ordered if ordered else ("other",)
+
+
+def _parse_iso_timestamp(raw: str) -> Tuple[Optional[date], str]:
+    s = (raw or "").strip()
+    if not s:
+        return None, ""
+    m = _ISO_TS_RE.match(s)
+    if not m:
+        return None, ""
+    try:
+        d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None, ""
+    return d, m.group(4) or "00:00:00"
+
+
+def _parse_game_timestamp(row: dict) -> Tuple[Optional[date], str, str]:
+    """Parse game date from PGN ``Date`` header with fallback to SQLite ``created_at``."""
+    fallback_date: Optional[date] = None
+    fallback_time = "00:00:00"
+    for key in ("game_created_at", "created_at", "analysis_created_at", "analyzed_at", "updated_at"):
+        d_fb, t_fb = _parse_iso_timestamp(str(row.get(key) or ""))
+        if d_fb is not None:
+            fallback_date = d_fb
+            fallback_time = t_fb
+            break
+
+    raw_pgn_date = str(row.get("date") or "").strip()
+    if raw_pgn_date and "?" not in raw_pgn_date:
+        m = _PGN_DATE_RE.match(raw_pgn_date)
+        if m:
+            try:
+                d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+                d_label = d.isoformat()
+                t_part = fallback_time if fallback_date == d else "00:00:00"
+                return d, d_label, f"{d_label} {t_part}"
+            except ValueError:
+                pass
+
+    if fallback_date is not None:
+        d_label = fallback_date.isoformat()
+        return fallback_date, d_label, f"{d_label} {fallback_time}"
+
+    return None, "", ""
+
+
 def extract_mistake_puzzles(
     storage: Storage,
     max_items: int = 50,
     player_filter: str = "",
+    theme_filter: str = "",
+    due_only: bool = False,
+    now_ts: Optional[float] = None,
 ) -> List[MistakePuzzle]:
     """Extract BLUNDER / MISTAKE / MISS positions from analyzed games in SQLite.
 
-    Sorted by severity (`eval_drop_cp` descending), with newer games breaking ties.
+    Sorted by SRS due status first, then severity (`eval_drop_cp` descending),
+    with newer games breaking ties.
     """
     rows = storage.list_all_analyzed_games()
-    scored: List[Tuple[int, int, MistakePuzzle]] = []
+    srs_map = storage.get_srs_map()
+    now = time.time() if now_ts is None else float(now_ts)
+    tf = (theme_filter or "").strip().lower()
+    scored: List[Tuple[int, int, int, MistakePuzzle]] = []
 
     for recency_idx, row in enumerate(rows):
         match_w, match_b = _matching_sides(row.get("white", ""), row.get("black", ""), player_filter)
@@ -222,6 +584,27 @@ def extract_mistake_puzzles(
             else:
                 eval_drop_cp = 0
 
+            explanation = str(pos_after.get("explanation") or "")
+            themes = _classify_puzzle_themes(
+                board_before,
+                played_move,
+                best_move,
+                pos_before,
+                pos_after,
+                explanation,
+            )
+            if tf and tf not in themes:
+                continue
+
+            puzzle_key = f"{gid}:{ply}"
+            srs = srs_map.get(puzzle_key)
+            srs_due = (srs is None) or (float(srs.get("due_at", 0.0)) <= now)
+            if due_only and not srs_due:
+                continue
+            srs_streak = int(srs.get("streak", 0)) if srs is not None else 0
+            srs_interval_days = float(srs.get("interval_days", 0.0)) if srs is not None else 0.0
+            srs_due_at = float(srs.get("due_at", 0.0)) if srs is not None else 0.0
+
             puzzle = MistakePuzzle(
                 game_id=gid,
                 game_label=label,
@@ -235,18 +618,33 @@ def extract_mistake_puzzles(
                 move_class=mclass,
                 eval_drop_cp=eval_drop_cp,
                 side_to_move="white" if mover == chess.WHITE else "black",
-                explanation=str(pos_after.get("explanation") or ""),
+                explanation=explanation,
+                puzzle_key=puzzle_key,
+                themes=themes,
+                srs_due=srs_due,
+                srs_streak=srs_streak,
+                srs_interval_days=srs_interval_days,
+                srs_due_at=srs_due_at,
             )
-            scored.append((eval_drop_cp, -recency_idx, puzzle))
+            scored.append((1 if srs_due else 0, eval_drop_cp, -recency_idx, puzzle))
 
-    scored.sort(key=lambda t: (t[0], t[1]), reverse=True)
-    return [t[2] for t in scored[: max(0, int(max_items))]]
+    scored.sort(key=lambda t: (t[0], t[1], t[2]), reverse=True)
+    return [t[3] for t in scored[: max(0, int(max_items))]]
 
 
-def compute_stats(storage: Storage, player_filter: str = "") -> OverallStats:
-    """Compute aggregated accuracy, phase breakdown, move classes, and top openings."""
+def compute_stats(
+    storage: Storage,
+    player_filter: str = "",
+    days: Optional[int] = None,
+    today: Optional[date] = None,
+) -> OverallStats:
+    """Compute aggregated accuracy, trend, phase breakdown, move classes, and top openings."""
     rows = storage.list_all_analyzed_games()
     pf = player_filter.strip().lower()
+    ref_today = today if today is not None else datetime.now(timezone.utc).date()
+    cutoff: Optional[date] = None
+    if days is not None and int(days) > 0:
+        cutoff = ref_today - timedelta(days=int(days))
 
     total_games = 0
     white_games = 0
@@ -257,6 +655,7 @@ def compute_stats(storage: Storage, player_filter: str = "") -> OverallStats:
     wins = 0
     draws = 0
     losses = 0
+    accuracy_trend: List[AccuracyPoint] = []
 
     class_counts: Dict[str, int] = {mc.value: 0 for mc in CLASS_ORDER}
 
@@ -274,6 +673,11 @@ def compute_stats(storage: Storage, player_filter: str = "") -> OverallStats:
         match_w, match_b = _matching_sides(row.get("white", ""), row.get("black", ""), pf)
         if not match_w and not match_b:
             continue
+
+        game_date, date_label, sort_key = _parse_game_timestamp(row)
+        if cutoff is not None:
+            if game_date is None or game_date < cutoff:
+                continue
 
         total_games += 1
         w_acc = row.get("white_accuracy")
@@ -319,6 +723,26 @@ def compute_stats(storage: Storage, player_filter: str = "") -> OverallStats:
         wins += g_win
         draws += g_draw
         losses += g_loss
+
+        if game_user_accs:
+            if g_win:
+                res_tag = "win"
+            elif g_draw:
+                res_tag = "draw"
+            elif g_loss:
+                res_tag = "loss"
+            else:
+                res_tag = "other"
+            accuracy_trend.append(
+                AccuracyPoint(
+                    date_label=date_label or "?",
+                    sort_key=sort_key,
+                    game_label=_game_label(row),
+                    accuracy=round(sum(game_user_accs) / len(game_user_accs), 1),
+                    result=res_tag,
+                    game_id=int(row["game_id"]),
+                )
+            )
 
         # Opening aggregation
         op_key = _parse_opening(row.get("opening", ""))
@@ -408,6 +832,7 @@ def compute_stats(storage: Storage, player_filter: str = "") -> OverallStats:
             )
         )
     top_openings.sort(key=lambda o: (o.games, o.avg_accuracy), reverse=True)
+    accuracy_trend.sort(key=lambda pt: (pt.sort_key, pt.game_id))
 
     avg_w = round(sum(white_accs) / len(white_accs), 1) if white_accs else 0.0
     avg_b = round(sum(black_accs) / len(black_accs), 1) if black_accs else 0.0
@@ -426,4 +851,5 @@ def compute_stats(storage: Storage, player_filter: str = "") -> OverallStats:
         phase_stats=phase_stats,
         move_class_counts=class_counts,
         top_openings=top_openings[:15],
+        accuracy_trend=accuracy_trend,
     )

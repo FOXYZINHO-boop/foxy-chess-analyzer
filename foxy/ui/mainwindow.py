@@ -380,6 +380,7 @@ class MainWindow(QMainWindow):
         self.review_panel.plySelected.connect(self._goto)
         self.review_panel.retryRequested.connect(self._start_retry)
         self.review_panel.retryCancelled.connect(self._exit_retry)
+        self.review_panel.revealRequested.connect(self._on_reveal_ply)
         top_lay.addWidget(self.review_panel)
 
         card2 = QFrame()
@@ -1183,6 +1184,23 @@ class MainWindow(QMainWindow):
         self.board.set_flipped(not self.board.flipped)
         self.evalbar.set_flipped(self.board.flipped)
 
+    def _is_blind_hidden(self) -> bool:
+        if self.model.in_variation or self.game_review is None:
+            return False
+        return self._retry_ply is not None or self.review_panel.is_ply_blind(self.model.ply)
+
+    def _show_blind_hidden_engine_lines(self) -> None:
+        self.engine_lines.setText(
+            f"<div style='color:#94a3b8; font-style:italic;'>"
+            f"{html.escape(t('coach.blind_hidden_engine'))}</div>"
+        )
+
+    def _on_reveal_ply(self, ply: int) -> None:
+        if self._retry_ply is not None and self._retry_ply == ply:
+            self._retry_ply = None
+            self.model.go(ply)
+        self._refresh_position(animate=False)
+
     def _refresh_position(self, animate: bool = True) -> None:
         self._update_variation_banner()
         in_var = self.model.in_variation
@@ -1202,7 +1220,14 @@ class MainWindow(QMainWindow):
                 mr = self.game_review.move_at(self.model.ply)
                 if mr is not None and self.model.last_move is not None:
                     self.board.set_badge(self.model.last_move.to_square, mr.move_class)
-        if not self.engine:
+        blind_hidden = self._is_blind_hidden()
+        if blind_hidden:
+            self._show_blind_hidden_engine_lines()
+            if self._retry_ply is None and self.model.last_move is not None:
+                self.board.set_arrows(
+                    [(self.model.last_move.from_square, self.model.last_move.to_square, "#e6912c")]
+                )
+        elif not self.engine:
             self.engine_lines.setText(t("engine.no_engine"))
         if b.is_game_over():
             res = b.result()
@@ -1233,7 +1258,10 @@ class MainWindow(QMainWindow):
             self._token = self.service.cancel() or 0
             if saved is None or not saved.lines:
                 self.evalbar.reset()
-                self.engine_lines.setText("" if self.engine else t("engine.no_engine"))
+                if blind_hidden:
+                    self._show_blind_hidden_engine_lines()
+                else:
+                    self.engine_lines.setText("" if self.engine else t("engine.no_engine"))
             self.engine_status.setText(
                 t("engine.live_off") if self.engine else t("engine.unavailable")
             )
@@ -1265,11 +1293,7 @@ class MainWindow(QMainWindow):
                 t("engine.analyzing_pos_fmt", depth=d, threads=th, hash_mb=h)
             )
 
-    def _display_analysis(self, a: PositionAnalysis) -> None:
-        if not a.lines:
-            return
-        top = a.top
-        self.evalbar.set_score(top.cp, top.mate)
+    def _format_engine_lines_html(self, a: PositionAnalysis) -> str:
         board = chess.Board(a.fen)
         rows = []
         for ln in a.lines:
@@ -1288,16 +1312,34 @@ class MainWindow(QMainWindow):
                 f"<div dir='ltr' style='text-align:left;'>"
                 f"<b style='color:{col}'>{score_txt}</b>&nbsp;&nbsp;{san_txt}</div>"
             )
-        self.engine_lines.setText("".join(rows))
-        best = top.best
-        arrows = [(best.from_square, best.to_square, "#6aa84f")] if best else []
-        if not self.model.in_variation and self.game_review is not None:
-            mr = self.game_review.move_at(self.model.ply)
-            if mr is not None and mr.move_class in BAD_CLASSES and mr.best_move is not None:
-                arrows = [(mr.best_move.from_square, mr.best_move.to_square, "#6aa84f")]
-                if self.model.last_move is not None:
-                    arrows.append((self.model.last_move.from_square, self.model.last_move.to_square, "#e6912c"))
-        self.board.set_arrows(arrows)
+        return "".join(rows)
+
+    def _display_analysis(self, a: PositionAnalysis) -> None:
+        if not a.lines:
+            return
+        top = a.top
+        self.evalbar.set_score(top.cp, top.mate)
+        if self._is_blind_hidden():
+            self._show_blind_hidden_engine_lines()
+            arrows = []
+            if (
+                self._retry_ply is None
+                and not self.model.in_variation
+                and self.model.last_move is not None
+            ):
+                arrows = [(self.model.last_move.from_square, self.model.last_move.to_square, "#e6912c")]
+            self.board.set_arrows(arrows)
+        else:
+            self.engine_lines.setText(self._format_engine_lines_html(a))
+            best = top.best
+            arrows = [(best.from_square, best.to_square, "#6aa84f")] if best else []
+            if not self.model.in_variation and self.game_review is not None:
+                mr = self.game_review.move_at(self.model.ply)
+                if mr is not None and mr.move_class in BAD_CLASSES and mr.best_move is not None:
+                    arrows = [(mr.best_move.from_square, mr.best_move.to_square, "#6aa84f")]
+                    if self.model.last_move is not None:
+                        arrows.append((self.model.last_move.from_square, self.model.last_move.to_square, "#e6912c"))
+            self.board.set_arrows(arrows)
         tag = t("engine.cache_tag") if a.from_cache else ("" if a.finished else "…")
         self.engine_status.setText(
             t(
@@ -1511,6 +1553,12 @@ class MainWindow(QMainWindow):
             black_elo=_elo("BlackElo"),
         )
         self.review_panel.set_review(self.game_review)
+        self._rebalance_review_splitter()
+        if self.game_review.opening:
+            self._update_game_header()
+        self._fill_moves()
+
+    def _rebalance_review_splitter(self) -> None:
         # Rebalance vertical splitter so coach card, review summary, and move tree stay comfortable
         total_h = sum(self.right_splitter.sizes())
         if total_h > 300:
@@ -1521,9 +1569,6 @@ class MainWindow(QMainWindow):
         elif total_h == 0:
             self.right_splitter.setSizes([285, 210])
         self.top_scroll.verticalScrollBar().setValue(0)
-        if self.game_review.opening:
-            self._update_game_header()
-        self._fill_moves()
 
     # ---------- retry mode ----------
     def _start_retry(self, ply: int) -> None:
@@ -1538,6 +1583,7 @@ class MainWindow(QMainWindow):
         self.board.set_position(self.model.board, self.model.last_move)
         self.board.set_arrows([])
         self.board.set_badge(None, None)
+        self._show_blind_hidden_engine_lines()
         self.review_panel.show_retry_prompt(mr)
 
     def _exit_retry(self) -> None:
@@ -1556,8 +1602,12 @@ class MainWindow(QMainWindow):
         b_before = self.model.boards[ply - 1]
         tried_san = b_before.san(move)
         an_before = self._pos_analyses.get(ply - 1)
+        was_blind = self.review_panel.is_ply_blind(ply)
+        side = t("app.white") if mr.mover == chess.WHITE else t("app.black")
 
+        solved = False
         if mr.best_move and move == mr.best_move:
+            solved = True
             fb = t("review.retry_best_fmt", tried=tried_san)
             self.board.set_arrows([(move.from_square, move.to_square, "#6aa84f")])
         elif move.uci() == mr.uci:
@@ -1576,19 +1626,39 @@ class MainWindow(QMainWindow):
                 if mr.mover == chess.BLACK:
                     wp_top, wp_try = 1.0 - wp_top, 1.0 - wp_try
                 if (wp_top - wp_try) <= self._review_criteria.good_max_wp_loss:
+                    solved = True
                     fb = t(
                         "review.retry_good_fmt",
                         tried=tried_san,
                         played=mr.san,
                         best=mr.best_san,
                     )
-                    self.board.set_arrows([(move.from_square, move.to_square, "#96bc4b")])
+                    arrows = [(move.from_square, move.to_square, "#96bc4b")]
+                    if mr.best_move is not None and mr.best_move != move:
+                        arrows.append((mr.best_move.from_square, mr.best_move.to_square, "#6aa84f"))
+                    self.board.set_arrows(arrows)
                 else:
-                    fb = t("review.retry_weak_fmt", tried=tried_san, best=mr.best_san)
+                    fb = (
+                        f"\u2066{tried_san}\u2069 — {t('review.retry_prompt_fmt', side=side, san=mr.san)}"
+                        if was_blind
+                        else t("review.retry_weak_fmt", tried=tried_san, best=mr.best_san)
+                    )
                     self.board.set_arrows([(move.from_square, move.to_square, "#f7c631")])
             else:
-                fb = t("review.retry_miss_fmt", tried=tried_san, best=mr.best_san)
+                fb = (
+                    f"\u2066{tried_san}\u2069 — {t('review.retry_prompt_fmt', side=side, san=mr.san)}"
+                    if was_blind
+                    else t("review.retry_miss_fmt", tried=tried_san, best=mr.best_san)
+                )
                 self.board.set_arrows([])
+
+        if solved:
+            self.review_panel.reveal_ply(ply)
+            if an_before is not None and an_before.lines:
+                self.engine_lines.setText(self._format_engine_lines_html(an_before))
+        else:
+            self._show_blind_hidden_engine_lines()
+
         self.review_panel.show_retry_prompt(mr, feedback=fb)
 
     def _on_job_cancelled(self, job_id: int, res: GameAnalysis) -> None:

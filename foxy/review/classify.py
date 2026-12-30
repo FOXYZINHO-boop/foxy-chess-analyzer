@@ -17,7 +17,7 @@ from .sacrifice import (
     is_trivial_free_capture,
     is_trivial_recapture,
 )
-from .tactics import detect_move_themes, explain_move
+from .tactics import detect_move_themes, explain_move, explain_move_blind
 
 
 @dataclass
@@ -42,6 +42,7 @@ class MoveReview:
     is_only_move: bool = False
     phase: str = ""
     tactical_themes: Tuple[str, ...] = ()
+    blind_explanation: str = ""
 
     @property
     def class_label(self) -> str:
@@ -312,10 +313,26 @@ def _classify_single(
                 gap=gap_vs_calm,
                 creates_forced_mate=sac_forces_mate,
                 passive_preexisting_min_gap=criteria.brilliant_passive_preexisting_min_gap,
+                min_piece_for_pawns_cp=criteria.brilliant_piece_for_pawns_min_cp,
             )
 
             if sac_info.is_genuine:
-                if gap_vs_calm is not None:
+                is_piece_for_pawns = sac_info.net_sac_cp < criteria.brilliant_min_sac_cp
+                if is_piece_for_pawns:
+                    # Sacrifício ativo de peça por 2 peões (ex.: 10. Nxb5!! na Opera Game):
+                    # exige exclusividade alta contra linha calma, aceitação na PV e ataque/vantagem clara.
+                    if sac_forces_mate:
+                        is_brilliant = True
+                    elif (
+                        gap_vs_calm is not None
+                        and gap_vs_calm >= criteria.brilliant_min_gap_piece_for_pawns
+                        and (is_best_move or wp_loss <= 0.010)
+                        and sac_info.pv_accepted
+                        and sac_info.counter_capture_cp == 0
+                        and wp_after >= 0.60
+                    ):
+                        is_brilliant = True
+                elif gap_vs_calm is not None:
                     # Com MultiPV >= 2: exige exclusividade real contra a melhor alternativa calma
                     if sac_forces_mate:
                         is_brilliant = True
@@ -527,6 +544,20 @@ def review_game(
             wp_after=wp_a,
             wp_before=wp_b,
         )
+        blind_expl = (
+            explain_move_blind(
+                b_before,
+                mv,
+                mclass,
+                an_before,
+                an_after,
+                phase=phase,
+                wp_after=wp_a,
+                wp_before=wp_b,
+            )
+            if mclass in BAD_CLASSES
+            else ""
+        )
         themes = detect_move_themes(
             b_before,
             mv,
@@ -558,6 +589,7 @@ def review_game(
             is_only_move=only,
             phase=phase.value,
             tactical_themes=themes,
+            blind_explanation=blind_expl,
         )
         move_reviews.append(mr)
         if b_before.turn == chess.WHITE:

@@ -2,7 +2,7 @@
 
 **A free, lightweight, offline desktop chess game reviewer powered by Stockfish 19.**
 
-> 🇧🇷 **[Leia este guia em Português (README.pt-BR.md)](README.pt-BR.md)**
+> 🇧🇷 **[Leia este guia em Português (README.pt-BR.md)](README.pt-BR.md)**  ·  📋 **[Changelog (v1.0.0 → v2.3.0)](CHANGELOG.md)**
 
 > **Open-Source License (GPLv3):** Foxy Chess Analyzer is **free and open-source software** licensed under the **[GNU General Public License v3.0 (GPLv3)](LICENSE)**, ensuring full license compatibility with Stockfish and `python-chess`. Third-party credits and notices are listed in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
@@ -21,12 +21,12 @@ Studying your own chess games should be **free, fast, and unlimited**. Foxy Ches
 - **Premium Dark UI Redesign:** Clean, distraction-free dark workspace tailored for long study sessions, with crisp typography, clear evaluation feedback, and intuitive controls.
 - **6 Languages Built-In:** **English** (default on first launch), **Português**, **Español**, **Русский**, **简体中文**, and **العربية** (with full right-to-left / RTL layout support). Switch languages anytime right from the app.
 - **5 Chess Piece Sets & 5 Board Color Themes:** Choose your favorite look in the live **Board & Pieces** preview selector — 5 piece sets (**Classic cburnett**, **Neo Tournament**, **Carved Wood**, **Minimalist Modern**, **Editorial Ink**) and 5 board color themes (**Classic Wood**, **Tournament Green**, **Ocean Slate**, **Walnut Dark**, **Obsidian Night**).
-- **Foxy Coach (100% Offline Move Explainer):** Cute minimalist fox mascot with 4 mood expressions (*happy, calm, thinking, surprised*) presenting natural, multi-variant explanations in all 6 languages — diagnosing hung pieces with exact squares, tactical refutations, king safety drops, passed pawns, forced mates, and practical game-state context without any paid LLM API.
+- **Foxy Coach + Blind Retry (100% Offline):** Cute minimalist fox mascot with 4 mood expressions (*happy, calm, thinking, surprised*) presenting natural, concrete explanations (including the opponent's punishing reply) in all 6 languages — with **blind retry** hiding the best move, green arrow, and engine PV on mistakes until you try to find it yourself or click **Reveal solution**.
 - **Redesigned Pure-Vector Move Badges (10 Classes):** Crisp circular SVG icons for Brilliant (`!!`), Great (`!`), Best (`★`), Excellent, Good, Book, Inaccuracy (`?!`), Mistake (`?`), Miss (`×`), and Blunder (`??`), optimized for both small move-tree badges and larger review pills.
 - **Clean & Classic Wooden Sound Packs:** Studio-clean wooden chess sound effects (move, capture, castling, check, promotion, game end) alongside the preserved Classic Wood pack — switchable in Settings (including an independent **Capture sound: New vs. Old** override, volume slider, mute, and live test buttons).
 - **Multi-Level Persisted Variation Trees & PGN Round-Trip:** Explore unlimited sibling variations and nested subvariations directly on the board, promote or delete branches from the move tree context menu without altering the main line or cached Game Review, persist trees automatically in SQLite, and export/re-import full nested PGN `( ... )` variations (`Ctrl+S`).
-- **Review My Mistakes Flashcard Trainer (`Ctrl+M`):** Turn your own blunders, mistakes, and misses from analyzed games into interactive puzzles with hints, solutions, and score tracking.
-- **Performance & Opening Stats Dashboard (`Ctrl+T`):** Track your accuracy across **Opening / Middlegame / Endgame**, move quality breakdown, and top openings across all your analyzed games.
+- **Spaced-Repetition Mistakes Trainer (`Ctrl+M`):** Turn your own blunders, mistakes, and misses into interactive puzzles with **SM-2 spaced repetition (SRS)**, **tactical theme filters**, due-first ordering, hints, solutions, and streak tracking.
+- **Accuracy Evolution & Opening Stats Dashboard (`Ctrl+T`):** Track your **accuracy over time** with an interactive chart and **date period filters** (*7d / 30d / 90d / 1y / All time*), plus phase breakdown (*Opening / Middlegame / Endgame*), move quality counts, and top openings.
 - **Interactive Evaluation Bar & Graph:** Smooth evaluation bar, clickable evaluation graph with hover tooltips, and clickable category pills to jump directly to every Blunder, Miss, Great, or Brilliant move.
 - **Tactical Explanations (Deterministic, No Paid LLM):** Detects forks, absolute/relative pins, skewers, discovered attacks/checks, deflection/overloading, removing the defender, trapped pieces, hanging pieces (via real Static Exchange Evaluation), passed pawns, and forced mates directly from `python-chess` and Stockfish's principal variation. When no motif is certain, it honestly shows the evaluation change and Stockfish's recommended line.
 - **Interactive 2D Board:** Drag-and-drop and click-to-move, smooth animations, **L-shaped arrows for knights**, and right-click study arrows and square highlights.

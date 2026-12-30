@@ -484,6 +484,23 @@
   "mistakes.btn_next": "下一题",
   "mistakes.btn_prev": "上一题",
   "mistakes.score_fmt": "已解：{solved}/{attempted}",
+  "mistakes.filter_theme": "战术主题：",
+  "mistakes.theme_all": "全部主题",
+  "mistakes.theme_hanging": "悬子",
+  "mistakes.theme_fork": "捉双",
+  "mistakes.theme_pin": "牵制",
+  "mistakes.theme_skewer": "串击",
+  "mistakes.theme_discovered": "闪击",
+  "mistakes.theme_mate": "将杀 / 杀棋威胁",
+  "mistakes.theme_sacrifice": "引离 / 弃子",
+  "mistakes.theme_other": "局面 / 其他",
+  "mistakes.srs_due_fmt": "待复习：{due}  ·  总计：{total}",
+  "mistakes.srs_due_only": "仅待复习 (SRS)",
+  "mistakes.srs_next_fmt": "下次复习：{interval}",
+  "mistakes.srs_interval_now": "今天稍后",
+  "mistakes.srs_interval_days_fmt": "{days} 天后",
+  "mistakes.srs_streak_fmt": "连对：{streak}",
+  "mistakes.srs_all_caught_up": "已全部完成复习！取消勾选“仅待复习”可练习其他错题。",
 
   "stats.title": "表现与开局统计",
   "stats.subtitle": "汇总自您本地已分析的对局",
@@ -502,6 +519,15 @@
   "stats.col_games": "对局数",
   "stats.col_record": "胜 / 和 / 负",
   "stats.col_accuracy": "精准度",
+  "stats.filter_date": "时间范围：",
+  "stats.date_all": "全部时间",
+  "stats.date_7d": "最近 7 天",
+  "stats.date_30d": "最近 30 天",
+  "stats.date_90d": "最近 90 天",
+  "stats.date_365d": "最近一年",
+  "stats.section_trend": "精准度趋势",
+  "stats.trend_empty": "请至少分析 2 盘对局，以查看您的精准度变化趋势。",
+  "stats.trend_tip_fmt": "{date} · {label}\n精准度：{acc}%",
 
   "coach.name": "小狐狸教练",
   "coach.best_was_fmt": "最佳：{best}",
@@ -509,6 +535,11 @@
   "coach.idle_hint": "点击任意一步着法，听听小狐狸对局面的点评。",
   "coach.variation_hint": "正在探索分支变化 — Stockfish 实时分析中。",
   "coach.eval_change_fmt": "{before} → {after}",
+  "coach.blind_prompt": "您能找出比 {san} 更强的着法吗？",
+  "coach.reveal_best": "显示答案",
+  "coach.blind_hidden_engine": "引擎路线已隐藏 — 先试着自己找出最佳着法！",
+  "coach.blind_mode_label": "盲测重走",
+  "coach.blind_mode_tip": "在失误局面中先隐藏最佳着法，直到您尝试或手动揭示",
 
   "coach.hung_undefended": "让 {sq} 格上的{piece}处于无保护状态",
   "coach.hung_vulnerable": "让 {sq} 格上的{piece}暴露在被吃风险中",
@@ -729,5 +760,25 @@
 
   "coach.better_was_motif_v0": "{base} 更好的是 {best}，该着可{motif}。",
   "coach.better_was_motif_v1": "{base} 这里 {best} 更强，因为它{motif}。",
-  "coach.better_was_motif_v2": "{base} 相反，{best} 可{motif}。"
+  "coach.better_was_motif_v2": "{base} 相反，{best} 可{motif}。",
+
+  "coach.mate_sacrifice_v0": "决定性的弃{piece}妙手！{san} 引离防守，在 {moves} 内强制将杀。",
+  "coach.mate_sacrifice_v1": "干脆利落的弃子杀棋 — {san} 献出{piece}，强制 {moves} 步将杀！",
+  "coach.mate_sacrifice_v2": "精彩的引离弃子！{san} 弃掉{piece}，强制在 {moves} 内将杀。",
+
+  "coach.flip_ref_v0": "{san} 允许对手走 {ref}，局势就此反转偏向对手。",
+  "coach.flip_ref_v1": "大幅反转：{san} 撞上 {ref}，将优势交给了对手。",
+  "coach.flip_ref_v2": "代价高昂的失误 — {san} 招来 {ref}，丢掉了原本更好的局面。",
+
+  "coach.blunder_ref_v0": "{san} 允许对手走 {ref}，{phase_in}给了对手巨大优势。",
+  "coach.blunder_ref_v1": "{phase_in}大幅下滑：{san} 撞上 {ref}，让您陷入沉重压力。",
+  "coach.blunder_ref_v2": "{san} 让对手得以用 {ref} 反击，{phase_in}严重损害了您的局面。",
+
+  "coach.mistake_ref_v0": "{san} 允许对手走 {ref}，让您{phase_in}陷入被动压力。",
+  "coach.mistake_ref_v1": "{phase_in}明显失误：{san} 招来 {ref} 并削弱了您的局面。",
+  "coach.mistake_ref_v2": "{san} {phase_in}给了对手强有力的应对 {ref}。",
+
+  "coach.inaccuracy_ref_v0": "{san} 允许对手走 {ref}，{phase_in}让对手获得了一些主动权。",
+  "coach.inaccuracy_ref_v1": "{phase_in}小失误：{san} 招来了 {ref}。",
+  "coach.inaccuracy_ref_v2": "{san} 让对手{phase_in}可以舒适地以 {ref} 应对。"
 }

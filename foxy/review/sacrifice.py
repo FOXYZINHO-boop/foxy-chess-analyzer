@@ -327,6 +327,7 @@ def analyze_sacrifice(
     gap: Optional[float] = None,
     creates_forced_mate: bool = False,
     passive_preexisting_min_gap: float = 0.12,
+    min_piece_for_pawns_cp: Optional[int] = None,
 ) -> SacrificeAnalysis:
     """Analisa se `move` constitui um sacrifício material genuíno e relevante."""
     if board_before.legal_moves.count() <= 1:
@@ -358,6 +359,13 @@ def analyze_sacrifice(
         gross = opp_gain - cap_val
         if gross >= min_sac_cp:
             candidates.append((move.to_square, moved_before.piece_type, gross, False, 0))
+        elif (
+            min_piece_for_pawns_cp is not None
+            and opp_gain >= 200
+            and gross >= min_piece_for_pawns_cp
+        ):
+            # Sacrifício ativo de peça por 2 peões (ex.: 10. Nxb5 cxb5 11. Bxb5+ -> 300 - 200 = 100cp)
+            candidates.append((move.to_square, moved_before.piece_type, gross, False, 0))
 
     # 2) Exposição passiva / contragolpe: outra peça nossa (>= 300) fica capturável via SEE
     for sq, pc in after.piece_map().items():
@@ -378,7 +386,14 @@ def analyze_sacrifice(
     for sq, pt, gross, is_passive, pre_see in candidates:
         counter_cp = _independent_counter_capture_cp(board_before, after, sq, mover)
         net_sac = gross - counter_cp
-        if net_sac < min_sac_cp:
+        is_piece_for_pawns = (
+            not is_passive
+            and min_piece_for_pawns_cp is not None
+            and gross < min_sac_cp
+            and counter_cp == 0
+            and net_sac >= min_piece_for_pawns_cp
+        )
+        if net_sac < min_sac_cp and not is_piece_for_pawns:
             cand_rej = SacrificeAnalysis(
                 False, "nenhum", sq, pt, gross, counter_cp, net_sac, pre_see,
                 reason_rejected="contra-captura equivalente disponível",

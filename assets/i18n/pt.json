@@ -484,6 +484,23 @@
   "mistakes.btn_next": "Próximo exercício",
   "mistakes.btn_prev": "Anterior",
   "mistakes.score_fmt": "Resolvidos: {solved}/{attempted}",
+  "mistakes.filter_theme": "Tema:",
+  "mistakes.theme_all": "Todos os temas",
+  "mistakes.theme_hanging": "Peça pendurada",
+  "mistakes.theme_fork": "Garfo",
+  "mistakes.theme_pin": "Cravada",
+  "mistakes.theme_skewer": "Espeto",
+  "mistakes.theme_discovered": "Ataque descoberto",
+  "mistakes.theme_mate": "Xeque-mate / Ameaça",
+  "mistakes.theme_sacrifice": "Desvio / Sacrifício",
+  "mistakes.theme_other": "Posicional / Outro",
+  "mistakes.srs_due_fmt": "Para revisar: {due}  ·  Total: {total}",
+  "mistakes.srs_due_only": "Só vencidos (SRS)",
+  "mistakes.srs_next_fmt": "Próxima revisão: {interval}",
+  "mistakes.srs_interval_now": "Ainda hoje",
+  "mistakes.srs_interval_days_fmt": "em {days}d",
+  "mistakes.srs_streak_fmt": "Sequência: {streak}",
+  "mistakes.srs_all_caught_up": "Tudo em dia! Desmarque 'Só vencidos' para treinar outros erros.",
 
   "stats.title": "Desempenho e estatísticas de aberturas",
   "stats.subtitle": "Agregado a partir das suas partidas analisadas localmente",
@@ -502,6 +519,15 @@
   "stats.col_games": "Partidas",
   "stats.col_record": "V / E / D",
   "stats.col_accuracy": "Precisão",
+  "stats.filter_date": "Período:",
+  "stats.date_all": "Todo o período",
+  "stats.date_7d": "Últimos 7 dias",
+  "stats.date_30d": "Últimos 30 dias",
+  "stats.date_90d": "Últimos 90 dias",
+  "stats.date_365d": "Último ano",
+  "stats.section_trend": "Evolução da Precisão",
+  "stats.trend_empty": "Analise pelo menos 2 partidas para ver a evolução da precisão.",
+  "stats.trend_tip_fmt": "{date} · {label}\nPrecisão: {acc}%",
 
   "coach.name": "Raposinha Coach",
   "coach.best_was_fmt": "Melhor: {best}",
@@ -509,6 +535,11 @@
   "coach.idle_hint": "Clique em qualquer lance para ver a explicação da Raposinha.",
   "coach.variation_hint": "Explorando uma variação — o Stockfish ao vivo está analisando.",
   "coach.eval_change_fmt": "{before} → {after}",
+  "coach.blind_prompt": "Consegue achar um lance mais forte que {san}?",
+  "coach.reveal_best": "Revelar solução",
+  "coach.blind_hidden_engine": "Linhas do motor ocultas — tente achar o melhor lance primeiro!",
+  "coach.blind_mode_label": "Tentativa às cegas",
+  "coach.blind_mode_tip": "Ocultar o melhor lance nos erros até você tentar ou revelar",
 
   "coach.hung_undefended": "deixa {piece} em {sq} sem defesa",
   "coach.hung_vulnerable": "deixa {piece} em {sq} vulnerável à captura",
@@ -729,5 +760,25 @@
 
   "coach.better_was_motif_v0": "{base} Melhor era {best}, que {motif}.",
   "coach.better_was_motif_v1": "{base} {best} era mais forte aqui, pois {motif}.",
-  "coach.better_was_motif_v2": "{base} Em vez disso, {best} {motif}."
+  "coach.better_was_motif_v2": "{base} Em vez disso, {best} {motif}.",
+
+  "coach.mate_sacrifice_v0": "Sacrifício decisivo de {piece}! {san} desvia a defesa e força xeque-mate em {moves}.",
+  "coach.mate_sacrifice_v1": "Sacrifício de mate cirúrgico — {san} entrega {piece} para forçar mate em {moves}!",
+  "coach.mate_sacrifice_v2": "Belo desvio! {san} sacrifica {piece} para forçar xeque-mate em {moves}.",
+
+  "coach.flip_ref_v0": "{san} permite {ref}, virando a partida a favor do adversário.",
+  "coach.flip_ref_v1": "Grande virada: {san} cai em {ref}, passando a vantagem ao adversário.",
+  "coach.flip_ref_v2": "Deslize custoso — {san} convida {ref} e entrega uma posição superior.",
+
+  "coach.blunder_ref_v0": "{san} permite {ref}, dando grande vantagem ao adversário {phase_in}.",
+  "coach.blunder_ref_v1": "Queda forte {phase_in}: {san} cai em {ref} e deixa você sob forte pressão.",
+  "coach.blunder_ref_v2": "{san} deixa o adversário golpear com {ref}, prejudicando bastante sua posição {phase_in}.",
+
+  "coach.mistake_ref_v0": "{san} permite {ref} e cede iniciativa {phase_in}.",
+  "coach.mistake_ref_v1": "Deslize perceptível {phase_in}: {san} convida {ref} e enfraquece sua posição.",
+  "coach.mistake_ref_v2": "{san} dá ao adversário a forte resposta {ref} {phase_in}.",
+
+  "coach.inaccuracy_ref_v0": "{san} permite {ref}, cedendo um pouco de iniciativa {phase_in}.",
+  "coach.inaccuracy_ref_v1": "Pequeno deslize {phase_in}: {san} convida {ref}.",
+  "coach.inaccuracy_ref_v2": "{san} deixa o adversário responder com folga usando {ref} {phase_in}."
 }

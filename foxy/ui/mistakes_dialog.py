@@ -1,13 +1,13 @@
-"""Mistake Flashcard Trainer dialog: interactive puzzles from user's own analyzed games."""
+"""Mistake Flashcard Trainer dialog: interactive puzzles with SRS & tactical theme filters."""
 from __future__ import annotations
 
-from typing import List, Optional, Set
+from typing import Dict, List, Optional, Set
 
 import chess
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QStackedWidget, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from ..board_themes import DEFAULT_BOARD_THEME
@@ -15,11 +15,11 @@ from ..i18n import is_rtl, t
 from ..pieces import DEFAULT_PIECE_SET
 from ..review.criteria import MoveClass, class_label
 from ..sound import SoundPlayer
-from ..stats import MistakePuzzle, extract_mistake_puzzles
+from ..stats import PUZZLE_THEMES, MistakePuzzle, extract_mistake_puzzles
 from ..storage import Storage
 from .badges import badge_pixmap
 from .board import BoardWidget
-from .theme import ACCENT, BORDER, PANEL, SURFACE, TEXT, TEXT_SECONDARY
+from .theme import ACCENT, BORDER, SURFACE, TEXT, TEXT_DIM, TEXT_SECONDARY
 
 _STR_TO_MOVE_CLASS = {
     MoveClass.ERRO_GRAVE.value: MoveClass.ERRO_GRAVE,
@@ -29,6 +29,14 @@ _STR_TO_MOVE_CLASS = {
     "mistake": MoveClass.ERRO,
     "miss": MoveClass.PERDIDO,
 }
+
+
+def _format_srs_interval(interval_days: float) -> str:
+    days = float(interval_days or 0.0)
+    if days <= 0.0:
+        return t("mistakes.srs_interval_now")
+    days_str = str(int(days)) if days == int(days) else f"{days:.1f}"
+    return t("mistakes.srs_interval_days_fmt", days=days_str)
 
 
 class MistakesDialog(QDialog):
@@ -55,15 +63,21 @@ class MistakesDialog(QDialog):
         self._solved_ids: Set[int] = set()
         self._attempted_ids: Set[int] = set()
         self._current_done: bool = False
+        self._used_hint: bool = False
+        self._srs_recorded: Dict[str, dict] = {}
+        self._total_matching: int = 0
+        self._due_matching: int = 0
+
+        self._filter_timer = QTimer(self)
+        self._filter_timer.setSingleShot(True)
+        self._filter_timer.setInterval(220)
+        self._filter_timer.timeout.connect(self._reload_puzzles)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 14, 16, 14)
         root.setSpacing(10)
 
-        # Header row: subtitle + player filter + progress/score
-        top = QHBoxLayout()
-        top.setSpacing(10)
-
+        # Header title + subtitle
         title_col = QVBoxLayout()
         title_col.setSpacing(2)
         title_lbl = QLabel(t("mistakes.title"))
@@ -73,17 +87,43 @@ class MistakesDialog(QDialog):
         sub_lbl.setWordWrap(True)
         title_col.addWidget(title_lbl)
         title_col.addWidget(sub_lbl)
-        top.addLayout(title_col, 1)
+        root.addLayout(title_col)
+
+        # Clean filter bar: Player filter + Theme filter + Due-only toggle
+        filter_bar = QFrame()
+        filter_bar.setObjectName("card_subtle")
+        fbl = QHBoxLayout(filter_bar)
+        fbl.setContentsMargins(10, 7, 10, 7)
+        fbl.setSpacing(10)
 
         filter_lbl = QLabel(t("mistakes.filter_player"))
         filter_lbl.setObjectName("muted")
         self.filter_edit = QLineEdit()
         self.filter_edit.setPlaceholderText(t("mistakes.filter_placeholder"))
-        self.filter_edit.setFixedWidth(180)
-        self.filter_edit.textChanged.connect(self._reload_puzzles)
-        top.addWidget(filter_lbl)
-        top.addWidget(self.filter_edit)
-        root.addLayout(top)
+        self.filter_edit.setMinimumWidth(130)
+        self.filter_edit.setMaximumWidth(200)
+        self.filter_edit.textChanged.connect(self._schedule_reload)
+        self.filter_edit.returnPressed.connect(self._reload_puzzles)
+        fbl.addWidget(filter_lbl)
+        fbl.addWidget(self.filter_edit, 1)
+
+        theme_lbl = QLabel(t("mistakes.filter_theme"))
+        theme_lbl.setObjectName("muted")
+        self.theme_cb = QComboBox()
+        self.theme_cb.setMinimumWidth(130)
+        self.theme_cb.addItem(t("mistakes.theme_all"), "")
+        for code in PUZZLE_THEMES:
+            self.theme_cb.addItem(t(f"mistakes.theme_{code}"), code)
+        self.theme_cb.currentIndexChanged.connect(self._reload_puzzles)
+        fbl.addWidget(theme_lbl)
+        fbl.addWidget(self.theme_cb)
+
+        self.due_only_chk = QCheckBox(t("mistakes.srs_due_only"))
+        self.due_only_chk.setChecked(False)
+        self.due_only_chk.toggled.connect(self._reload_puzzles)
+        fbl.addWidget(self.due_only_chk)
+        fbl.addStretch(1)
+        root.addWidget(filter_bar)
 
         # Stacked content: 0 = empty state, 1 = trainer
         self.stack = QStackedWidget()
@@ -123,11 +163,15 @@ class MistakesDialog(QDialog):
         right_col = QVBoxLayout()
         right_col.setSpacing(10)
 
-        # Progress & Score pill card
+        # Progress, Score & SRS due summary card
         stat_card = QFrame()
         stat_card.setObjectName("card_subtle")
-        sl = QHBoxLayout(stat_card)
-        sl.setContentsMargins(12, 8, 12, 8)
+        sc_lay = QVBoxLayout(stat_card)
+        sc_lay.setContentsMargins(12, 8, 12, 8)
+        sc_lay.setSpacing(4)
+
+        sl = QHBoxLayout()
+        sl.setContentsMargins(0, 0, 0, 0)
         self.progress_lbl = QLabel("")
         self.progress_lbl.setStyleSheet(f"color: {TEXT}; font-weight: 700;")
         self.score_lbl = QLabel("")
@@ -135,6 +179,12 @@ class MistakesDialog(QDialog):
         sl.addWidget(self.progress_lbl)
         sl.addStretch(1)
         sl.addWidget(self.score_lbl)
+        sc_lay.addLayout(sl)
+
+        self.srs_summary_lbl = QLabel("")
+        self.srs_summary_lbl.setObjectName("muted")
+        self.srs_summary_lbl.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 11.5px;")
+        sc_lay.addWidget(self.srs_summary_lbl)
         right_col.addWidget(stat_card)
 
         # Puzzle details card
@@ -154,6 +204,19 @@ class MistakesDialog(QDialog):
         game_row.addWidget(self.badge_lbl)
         game_row.addWidget(self.game_lbl, 1)
         il.addLayout(game_row)
+
+        # Theme tags & SRS streak pill row
+        meta_row = QHBoxLayout()
+        meta_row.setContentsMargins(0, 0, 0, 0)
+        meta_row.setSpacing(6)
+        self._theme_tags_layout = QHBoxLayout()
+        self._theme_tags_layout.setContentsMargins(0, 0, 0, 0)
+        self._theme_tags_layout.setSpacing(5)
+        meta_row.addLayout(self._theme_tags_layout)
+        meta_row.addStretch(1)
+        self.streak_lbl = QLabel("")
+        meta_row.addWidget(self.streak_lbl)
+        il.addLayout(meta_row)
 
         self.prompt_lbl = QLabel("")
         self.prompt_lbl.setWordWrap(True)
@@ -227,18 +290,54 @@ class MistakesDialog(QDialog):
 
         self._reload_puzzles()
 
+    def _schedule_reload(self) -> None:
+        self._filter_timer.start()
+
+    def _puzzle_key(self, pz: MistakePuzzle) -> str:
+        return pz.puzzle_key or f"{pz.game_id}:{pz.ply}"
+
     def _reload_puzzles(self) -> None:
-        self._puzzles = extract_mistake_puzzles(
+        if self._filter_timer.isActive():
+            self._filter_timer.stop()
+
+        pf = self.filter_edit.text().strip()
+        tf = str(self.theme_cb.currentData() or "")
+        due_only = self.due_only_chk.isChecked()
+
+        all_matching = extract_mistake_puzzles(
             self._storage,
             max_items=50,
-            player_filter=self.filter_edit.text().strip(),
+            player_filter=pf,
+            theme_filter=tf,
+            due_only=False,
         )
+        self._total_matching = len(all_matching)
+        self._due_matching = sum(1 for p in all_matching if p.srs_due)
+
+        if due_only:
+            self._puzzles = extract_mistake_puzzles(
+                self._storage,
+                max_items=50,
+                player_filter=pf,
+                theme_filter=tf,
+                due_only=True,
+            )
+        else:
+            self._puzzles = all_matching
+
         self._idx = 0
         self._solved_ids.clear()
         self._attempted_ids.clear()
+        self._srs_recorded.clear()
+
         if not self._puzzles:
+            if due_only and self._total_matching > 0:
+                self.empty_lbl.setText(t("mistakes.srs_all_caught_up"))
+            else:
+                self.empty_lbl.setText(t("mistakes.empty"))
             self.stack.setCurrentIndex(0)
             return
+
         self.stack.setCurrentIndex(1)
         self._load_puzzle(0)
 
@@ -253,8 +352,57 @@ class MistakesDialog(QDialog):
         self.score_lbl.setText(
             t("mistakes.score_fmt", solved=len(self._solved_ids), attempted=len(self._attempted_ids))
         )
+        self.srs_summary_lbl.setText(
+            t("mistakes.srs_due_fmt", due=self._due_matching, total=self._total_matching)
+        )
         self.prev_btn.setEnabled(self._idx > 0)
         self.next_btn.setEnabled(self._idx < total - 1)
+
+    def _update_streak_pill(self, streak: int) -> None:
+        self.streak_lbl.setText(t("mistakes.srs_streak_fmt", streak=streak))
+        if streak > 0:
+            self.streak_lbl.setStyleSheet(
+                "background: rgba(245, 158, 11, 0.14);"
+                "border: 1px solid rgba(245, 158, 11, 0.45);"
+                "border-radius: 5px; padding: 2px 7px;"
+                "color: #fcd34d; font-size: 11px; font-weight: 700;"
+            )
+        else:
+            self.streak_lbl.setStyleSheet(
+                f"background: {SURFACE}; border: 1px solid {BORDER};"
+                f"border-radius: 5px; padding: 2px 7px;"
+                f"color: {TEXT_DIM}; font-size: 11px; font-weight: 600;"
+            )
+
+    def _render_theme_tags(self, themes: tuple[str, ...]) -> None:
+        while self._theme_tags_layout.count():
+            item = self._theme_tags_layout.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+
+        codes = themes if themes else ("other",)
+        for code in codes:
+            tag = QLabel(t(f"mistakes.theme_{code}"))
+            tag.setStyleSheet(
+                f"background: {SURFACE}; border: 1px solid {BORDER};"
+                f"border-radius: 5px; padding: 2px 7px;"
+                f"color: {TEXT_SECONDARY}; font-size: 11px; font-weight: 600;"
+            )
+            self._theme_tags_layout.addWidget(tag)
+
+    def _record_first_srs(self, pz: MistakePuzzle, outcome: str) -> Optional[dict]:
+        key = self._puzzle_key(pz)
+        if key in self._srs_recorded:
+            return None
+        res = self._storage.record_srs_review(key, outcome)
+        self._srs_recorded[key] = res
+        if outcome in ("solved", "hint") and pz.srs_due:
+            self._due_matching = max(0, self._due_matching - 1)
+        elif outcome == "failed" and not pz.srs_due:
+            self._due_matching = min(self._total_matching, self._due_matching + 1)
+        self._update_streak_pill(int(res.get("streak", 0)))
+        return res
 
     def _set_feedback(self, text: str, kind: str = "neutral", explanation: str = "") -> None:
         styles = {
@@ -280,6 +428,7 @@ class MistakesDialog(QDialog):
         self._idx = max(0, min(len(self._puzzles) - 1, idx))
         pz = self._puzzles[self._idx]
         self._current_done = False
+        self._used_hint = False
 
         board = chess.Board(pz.fen_before)
         self.board.set_flipped(pz.side_to_move == "black")
@@ -291,6 +440,12 @@ class MistakesDialog(QDialog):
         mc = _STR_TO_MOVE_CLASS.get(pz.move_class.lower(), MoveClass.ERRO)
         self.badge_lbl.setPixmap(badge_pixmap(mc, 22))
         self.game_lbl.setText(pz.game_label)
+
+        self._render_theme_tags(pz.themes)
+        key = self._puzzle_key(pz)
+        recorded = self._srs_recorded.get(key)
+        streak = int(recorded["streak"]) if recorded is not None else int(pz.srs_streak)
+        self._update_streak_pill(streak)
 
         side_txt = t("app.white") if pz.side_to_move == "white" else t("app.black")
         cls_txt = class_label(mc)
@@ -313,6 +468,9 @@ class MistakesDialog(QDialog):
         if move.uci() == pz.best_uci:
             self._solved_ids.add(self._idx)
             self._current_done = True
+            outcome = "hint" if self._used_hint else "solved"
+            res = self._record_first_srs(pz, outcome)
+
             b_after = b_before.copy()
             b_after.push(move)
             if self._sound is not None:
@@ -320,12 +478,28 @@ class MistakesDialog(QDialog):
             self.board.set_position(b_after, last_move=move, animate=True)
             self.board.set_arrows([(move.from_square, move.to_square, "#22c55e")])
             self.board.interactive = False
-            self._set_feedback(t("mistakes.solved"), kind="success", explanation=pz.explanation)
+
+            fb_text = t("mistakes.solved")
+            if res is not None:
+                next_txt = t(
+                    "mistakes.srs_next_fmt",
+                    interval=_format_srs_interval(res.get("interval_days", 0.0)),
+                )
+                fb_text = f"{fb_text}\n{next_txt}"
+            self._set_feedback(fb_text, kind="success", explanation=pz.explanation)
         else:
+            res = self._record_first_srs(pz, "failed")
             if self._sound is not None:
                 self._sound.play("move")
             self.board.set_arrows([(move.from_square, move.to_square, "#ef4444")])
-            self._set_feedback(t("mistakes.wrong_fmt", move=tried_san), kind="error")
+            fb_text = t("mistakes.wrong_fmt", move=tried_san)
+            if res is not None:
+                next_txt = t(
+                    "mistakes.srs_next_fmt",
+                    interval=_format_srs_interval(res.get("interval_days", 0.0)),
+                )
+                fb_text = f"{fb_text}\n{next_txt}"
+            self._set_feedback(fb_text, kind="error")
         self._update_counters()
 
     def _show_hint(self) -> None:
@@ -336,6 +510,7 @@ class MistakesDialog(QDialog):
             best_move = chess.Move.from_uci(pz.best_uci)
         except ValueError:
             return
+        self._used_hint = True
         self.board.user_highlights[best_move.from_square] = "#f59e0b"
         self.board.update()
         sq_name = chess.square_name(best_move.from_square)
@@ -354,6 +529,8 @@ class MistakesDialog(QDialog):
             return
         self._attempted_ids.add(self._idx)
         self._current_done = True
+        res = self._record_first_srs(pz, "failed")
+
         b_after = b_before.copy()
         b_after.push(best_move)
         if self._sound is not None:
@@ -361,8 +538,16 @@ class MistakesDialog(QDialog):
         self.board.set_position(b_after, last_move=best_move, animate=True)
         self.board.set_arrows([(best_move.from_square, best_move.to_square, "#22c55e")])
         self.board.interactive = False
+
+        fb_text = t("mistakes.solution_fmt", best=pz.best_san)
+        if res is not None:
+            next_txt = t(
+                "mistakes.srs_next_fmt",
+                interval=_format_srs_interval(res.get("interval_days", 0.0)),
+            )
+            fb_text = f"{fb_text}\n{next_txt}"
         self._set_feedback(
-            t("mistakes.solution_fmt", best=pz.best_san),
+            fb_text,
             kind="success",
             explanation=pz.explanation,
         )

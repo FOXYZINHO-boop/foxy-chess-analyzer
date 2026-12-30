@@ -484,6 +484,23 @@
   "mistakes.btn_next": "اللغز التالي",
   "mistakes.btn_prev": "السابق",
   "mistakes.score_fmt": "المحلولة: {solved}/{attempted}",
+  "mistakes.filter_theme": "الموضوع:",
+  "mistakes.theme_all": "جميع المواضيع",
+  "mistakes.theme_hanging": "قطعة معلّقة",
+  "mistakes.theme_fork": "شوكة",
+  "mistakes.theme_pin": "تثبيت",
+  "mistakes.theme_skewer": "سيخ",
+  "mistakes.theme_discovered": "هجوم مكشوف",
+  "mistakes.theme_mate": "كش مات / تهديد مات",
+  "mistakes.theme_sacrifice": "صرف انتباه / تضحية",
+  "mistakes.theme_other": "موضعي / أخرى",
+  "mistakes.srs_due_fmt": "مستحق: {due}  ·  الإجمالي: {total}",
+  "mistakes.srs_due_only": "المستحقة فقط (SRS)",
+  "mistakes.srs_next_fmt": "المراجعة التالية: {interval}",
+  "mistakes.srs_interval_now": "لاحقاً اليوم",
+  "mistakes.srs_interval_days_fmt": "خلال {days} يوم",
+  "mistakes.srs_streak_fmt": "السلسلة: {streak}",
+  "mistakes.srs_all_caught_up": "أنجزت كل شيء! ألغِ تحديد «المستحقة فقط» للتدرّب على أخطاء أخرى.",
 
   "stats.title": "إحصائيات الأداء والافتتاحيات",
   "stats.subtitle": "مجمّعة من مبارياتك المحللة محلياً",
@@ -502,6 +519,15 @@
   "stats.col_games": "المباريات",
   "stats.col_record": "ف / ت / خ",
   "stats.col_accuracy": "الدقة",
+  "stats.filter_date": "الفترة:",
+  "stats.date_all": "كل الأوقات",
+  "stats.date_7d": "آخر 7 أيام",
+  "stats.date_30d": "آخر 30 يوماً",
+  "stats.date_90d": "آخر 90 يوماً",
+  "stats.date_365d": "آخر سنة",
+  "stats.section_trend": "تطوّر الدقة مع الوقت",
+  "stats.trend_empty": "حلّل مباراتين على الأقل لعرض منحنى تطوّر دقتك.",
+  "stats.trend_tip_fmt": "{date} · {label}\nالدقة: {acc}%",
 
   "coach.name": "المدرب فوكسي",
   "coach.best_was_fmt": "الأفضل: {best}",
@@ -509,6 +535,11 @@
   "coach.idle_hint": "اختر أي نقلة لسماع تعليق فوكسي على الوضعية.",
   "coach.variation_hint": "استكشاف تفريع جانبي — Stockfish يراقب الوضعية مباشرة.",
   "coach.eval_change_fmt": "{before} → {after}",
+  "coach.blind_prompt": "هل يمكنك إيجاد نقلة أقوى من {san}؟",
+  "coach.reveal_best": "كشف الحل",
+  "coach.blind_hidden_engine": "خطوط المحرك مخفية — حاول إيجاد أفضل نقلة أولاً!",
+  "coach.blind_mode_label": "محاولة عمياء",
+  "coach.blind_mode_tip": "إخفاء أفضل نقلة عند الأخطاء حتى تحاول أو تكشفها",
 
   "coach.hung_undefended": "تترك {piece} على {sq} دون حماية",
   "coach.hung_vulnerable": "تترك {piece} على {sq} عرضة للأسر",
@@ -729,5 +760,25 @@
 
   "coach.better_was_motif_v0": "{base} الأفضل كان {best} التي {motif}.",
   "coach.better_was_motif_v1": "{base} كانت {best} أقوى هنا لأنها {motif}.",
-  "coach.better_was_motif_v2": "{base} بدلاً من ذلك، {best} {motif}."
+  "coach.better_was_motif_v2": "{base} بدلاً من ذلك، {best} {motif}.",
+
+  "coach.mate_sacrifice_v0": "تضحية حاسمة بـ {piece}! {san} تصرف الدفاع وتفرض كش مات في {moves}.",
+  "coach.mate_sacrifice_v1": "تضحية كش مات دقيقة — {san} تتخلى عن {piece} لفرض كش مات في {moves}!",
+  "coach.mate_sacrifice_v2": "استدراج رائع! {san} تضحّي بـ {piece} لكش مات إجباري في {moves}.",
+
+  "coach.flip_ref_v0": "{san} تسمح بـ {ref}، لتقلب المباراة لصالح خصمك.",
+  "coach.flip_ref_v1": "تحوّل كبير: {san} تصطدم بـ {ref}، مسلّمةً الأفضلية للخصم.",
+  "coach.flip_ref_v2": "هفوة مكلفة — {san} تدعو إلى {ref} وتفرّط في وضعية أفضل.",
+
+  "coach.blunder_ref_v0": "{san} تسمح بـ {ref}، مانحةً خصمك أفضلية كبيرة {phase_in}.",
+  "coach.blunder_ref_v1": "هبوط حاد {phase_in}: {san} تصطدم بـ {ref} وتضعك تحت ضغط شديد.",
+  "coach.blunder_ref_v2": "{san} تتيح للخصم الضرب عبر {ref}، مما يضر وضعيتك بشدة {phase_in}.",
+
+  "coach.mistake_ref_v0": "{san} تسمح بـ {ref}، وتضعك تحت الضغط {phase_in}.",
+  "coach.mistake_ref_v1": "خطأ ملحوظ {phase_in}: {san} تدعو إلى {ref} وتُضعف وضعيتك.",
+  "coach.mistake_ref_v2": "{san} تمنح خصمك الرد القوي {ref} {phase_in}.",
+
+  "coach.inaccuracy_ref_v0": "{san} تسمح بـ {ref}، مانحةً خصمك بعض المبادرة {phase_in}.",
+  "coach.inaccuracy_ref_v1": "هفوة صغيرة {phase_in}: {san} تدعو إلى {ref}.",
+  "coach.inaccuracy_ref_v2": "{san} تتيح لخصمك الرد بأريحية عبر {ref} {phase_in}."
 }

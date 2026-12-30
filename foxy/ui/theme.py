@@ -592,13 +592,33 @@ QFrame#coach_bubble QLabel#coach_eval {{
     font-weight: 600;
 }}
 QLabel#coach_text {{
-    color: {TEXT_SECONDARY};
-    font-size: 12.5px;
+    color: {TEXT};
+    font-size: 15px;
+    font-weight: 400;
 }}
 QLabel#coach_best {{
     color: {ACCENT_SOFT_TEXT};
     font-size: 11.5px;
     font-weight: 600;
+}}
+QPushButton#coach_reveal_btn {{
+    background: {SURFACE};
+    border: 1px solid {BORDER};
+    color: {TEXT_SECONDARY};
+    border-radius: 5px;
+    padding: 2px 9px;
+    font-size: 11.5px;
+    font-weight: 500;
+}}
+QPushButton#coach_reveal_btn:hover {{
+    background: {PANEL_HOVER};
+    border-color: {ACCENT};
+    color: {TEXT};
+}}
+QPushButton#coach_reveal_btn:pressed {{
+    background: {PANEL_PRESSED};
+    border-color: {ACCENT};
+    color: {ACCENT_HOVER};
 }}
 QPushButton#coach_retry_btn {{
     background: {ACCENT_BTN_BG};

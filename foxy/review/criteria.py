@@ -108,8 +108,10 @@ class ReviewCriteria:
     brilliant_min_wp_after: float = 0.45       # permite igualdade salvadora ou vantagem
     brilliant_max_wp_before: float = 0.85      # não premiar se já estava esmagadoramente ganho sem o sacrifício
     brilliant_min_sac_cp: int = 180            # qualidade (180-200), peça por peão (200) ou peça inteira
+    brilliant_piece_for_pawns_min_cp: int = 100   # peça menor/maior por 2 peões (ex.: 10. Nxb5!! na Opera Game)
     brilliant_min_gap: float = 0.07            # exclusividade mínima frente à melhor alternativa calma
     brilliant_min_gap_accepted_winning: float = 0.04  # aceito na PV mantendo déficit >= 180cp e wp_after >= 0.60
+    brilliant_min_gap_piece_for_pawns: float = 0.14   # peça por 2 peões exige exclusividade alta frente à linha calma
     brilliant_min_gap_declined: float = 0.10   # sacrifício recusado ("peça envenenada") exige maior criticidade
     brilliant_passive_preexisting_min_gap: float = 0.12  # peça já ameaçada antes exige contragolpe único
 
