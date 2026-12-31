@@ -7,6 +7,7 @@ import chess
 from .. import evalutil
 from ..engine import PVLine, PositionAnalysis
 from .criteria import BAD_CLASSES, CLASS_ORDER, MoveClass, ReviewCriteria, class_label
+from .game_rating import GameRatingEstimate, _line_win_prob, estimate_game_ratings
 from .openings import OpeningBook, OpeningMatch, default_opening_book
 from .phase import GamePhase, detect_game_phase
 from .sacrifice import (
@@ -61,24 +62,13 @@ class GameReview:
     opening: Optional[OpeningMatch] = None
     eval_points: List[Tuple[int, float, Optional[int], Optional[int]]] = field(default_factory=list)
     # eval_points: (ply 0..N, bar_fraction 0..1 branco, cp, mate)
+    white_game_rating: Optional[GameRatingEstimate] = None
+    black_game_rating: Optional[GameRatingEstimate] = None
 
     def move_at(self, ply: int) -> Optional[MoveReview]:
         if 1 <= ply <= len(self.moves):
             return self.moves[ply - 1]
         return None
-
-
-def _line_win_prob(line: Optional[PVLine], mover: chess.Color, board: Optional[chess.Board] = None) -> float:
-    if line is None:
-        if board is not None and board.is_game_over():
-            res = board.result()
-            if res == "1/2-1/2":
-                return 0.5
-            white_won = res == "1-0"
-            return 1.0 if (white_won == (mover == chess.WHITE)) else 0.0
-        return 0.5
-    white_wp = evalutil.bar_fraction(line.cp, line.mate)
-    return white_wp if mover == chess.WHITE else (1.0 - white_wp)
 
 
 def _move_accuracy(wp_loss: float) -> float:
@@ -468,6 +458,8 @@ def review_game(
     opening_book: Optional[OpeningBook] = None,
     white_elo: Optional[int] = None,
     black_elo: Optional[int] = None,
+    time_control: str = "",
+    event: str = "",
 ) -> GameReview:
     """Gera o GameReview completo a partir das posições, lances e análises do Stockfish."""
     crit = criteria or ReviewCriteria()
@@ -601,6 +593,15 @@ def review_game(
         prev_move = mv
 
     key_moments = _select_key_moments(move_reviews, crit)
+    white_game_rating, black_game_rating = estimate_game_ratings(
+        boards,
+        moves,
+        analyses,
+        time_control=time_control,
+        event=event,
+        opening_book=book,
+        criteria=crit,
+    )
 
     return GameReview(
         moves=move_reviews,
@@ -611,4 +612,6 @@ def review_game(
         key_moments=key_moments,
         opening=opening,
         eval_points=eval_points,
+        white_game_rating=white_game_rating,
+        black_game_rating=black_game_rating,
     )

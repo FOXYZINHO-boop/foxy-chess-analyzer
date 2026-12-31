@@ -43,6 +43,7 @@ WHITE_CARD_BG = "#eef2f6"
 WHITE_CARD_BORDER = "#cbd5e1"
 WHITE_CARD_LABEL = "#1e293b"
 WHITE_CARD_TEXT = "#0d1117"
+WHITE_CARD_MUTED = "#475569"
 PILL_W_ZERO_BG = "#232b3a"
 PILL_B_ZERO_FG = "#475569"
 
@@ -458,6 +459,21 @@ QLabel#white_acc_val {{
     font-weight: 800;
     color: {WHITE_CARD_TEXT};
 }}
+QLabel#white_rating_lbl {{
+    font-size: 10.5px;
+    font-weight: 600;
+    color: {WHITE_CARD_MUTED};
+}}
+QLabel#white_rating_val {{
+    font-size: 11.5px;
+    font-weight: 700;
+    color: {WHITE_CARD_TEXT};
+}}
+QLabel#white_rating_val[muted="true"] {{
+    font-size: 11px;
+    font-weight: 500;
+    color: {WHITE_CARD_MUTED};
+}}
 
 QFrame#black_acc_card {{
     background: {SURFACE};
@@ -479,6 +495,21 @@ QLabel#black_acc_val {{
     font-size: 14px;
     font-weight: 800;
     color: {TEXT};
+}}
+QLabel#black_rating_lbl {{
+    font-size: 10.5px;
+    font-weight: 600;
+    color: {MUTED};
+}}
+QLabel#black_rating_val {{
+    font-size: 11.5px;
+    font-weight: 700;
+    color: {TEXT};
+}}
+QLabel#black_rating_val[muted="true"] {{
+    font-size: 11px;
+    font-weight: 500;
+    color: {MUTED};
 }}
 
 QFrame#category_pill {{

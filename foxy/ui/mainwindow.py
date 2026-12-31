@@ -1551,6 +1551,8 @@ class MainWindow(QMainWindow):
             self._review_criteria,
             white_elo=_elo("WhiteElo"),
             black_elo=_elo("BlackElo"),
+            time_control=h.get("TimeControl", ""),
+            event=h.get("Event", ""),
         )
         self.review_panel.set_review(self.game_review)
         self._rebalance_review_splitter()

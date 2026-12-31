@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "model_name": "foxy_game_rating_ridge_v1",
+  "disclaimer": "Foxy Game Rating is Foxy Chess Analyzer's own independent statistical estimate calibrated from Stockfish evaluations and public rated games. It is NOT Chess.com's proprietary Game Rating formula and is not affiliated with Chess.com or Lichess.",
+  "created_at": "2026-12-30T12:56:43.234527+00:00",
+  "min_informative_moves": 10,
+  "l2_alpha": 2.0,
+  "reference_time_control": "blitz",
+  "supported_time_controls": [
+    "bullet",
+    "blitz",
+    "rapid",
+    "classical"
+  ],
+  "feature_names": [
+    "mean_loss",
+    "log_mean_loss",
+    "difficulty_weighted_loss",
+    "mean_difficulty",
+    "severe_error_rate",
+    "blunder_rate",
+    "exact_best_rate"
+  ],
+  "scaler": {
+    "mean": {
+      "mean_loss": 0.0408618163,
+      "log_mean_loss": 1.5089824351,
+      "difficulty_weighted_loss": 0.0466962776,
+      "mean_difficulty": 0.048610834,
+      "severe_error_rate": 0.1163786159,
+      "blunder_rate": 0.0507218481,
+      "exact_best_rate": 0.4725655004
+    },
+    "std": {
+      "mean_loss": 0.025319132,
+      "log_mean_loss": 0.4947212502,
+      "difficulty_weighted_loss": 0.0312420948,
+      "mean_difficulty": 0.0254059658,
+      "severe_error_rate": 0.077902475,
+      "blunder_rate": 0.0492335251,
+      "exact_best_rate": 0.1299882355
+    }
+  },
+  "intercept": 1655.00719,
+  "weights": {
+    "mean_loss": 159.203105,
+    "log_mean_loss": 61.585005,
+    "difficulty_weighted_loss": -265.780391,
+    "mean_difficulty": 71.489217,
+    "severe_error_rate": -50.304826,
+    "blunder_rate": -34.426467,
+    "exact_best_rate": 146.542875
+  },
+  "time_control_offsets": {
+    "bullet": 52.037696,
+    "blitz": 0.0,
+    "rapid": -20.739739,
+    "classical": 50.877598
+  },
+  "rating_bounds": {
+    "min": 100,
+    "max": 3500
+  },
+  "uncertainty": {
+    "target_coverage": 0.8,
+    "n_ref": 25.0,
+    "quantile_factor": 1.273839,
+    "global_scale": 266.182214,
+    "time_control_scales": {
+      "bullet": 286.3031,
+      "blitz": 276.451069,
+      "rapid": 272.301796,
+      "classical": 224.251936
+    },
+    "min_half_width": 60,
+    "max_half_width": 450,
+    "oof_folds": 5,
+    "oof_count": 180
+  },
+  "training_summary": {
+    "observations": 180,
+    "unique_players": 169,
+    "unique_games": 90,
+    "by_time_control": {
+      "bullet": 50,
+      "blitz": 40,
+      "rapid": 44,
+      "classical": 46
+    }
+  },
+  "calibration_metadata": {
+    "engine_name": "Stockfish 19",
+    "depth": 14,
+    "multipv": 3,
+    "threads": 1,
+    "hash_mb": 32,
+    "time_limit_s": 20.0,
+    "pgn_files": [
+      "calibration_games_120.pgn"
+    ],
+    "games_loaded": 120,
+    "games_evaluated": 120,
+    "observations_total": 240,
+    "train_observations": 180,
+    "test_observations": 60,
+    "train_unique_players": 169,
+    "test_unique_players": 60,
+    "player_leakage_count": 0,
+    "game_leakage_count": 0,
+    "test_fraction": 0.25,
+    "seed": 42,
+    "train_metrics": {
+      "overall": {
+        "count": 180,
+        "unique_players": 169,
+        "mae": 257.99,
+        "rmse": 320.54,
+        "bias": -0.03,
+        "r2": 0.3876,
+        "pearson_r": 0.6228,
+        "coverage": 0.8167,
+        "mean_half_width": 429.28
+      },
+      "by_time_control": {
+        "bullet": {
+          "count": 50,
+          "unique_players": 49,
+          "mae": 287.7,
+          "rmse": 349.47,
+          "bias": -2.14,
+          "r2": 0.1291,
+          "pearson_r": 0.3847,
+          "coverage": 0.8,
+          "mean_half_width": 448.2
+        },
+        "blitz": {
+          "count": 40,
+          "unique_players": 39,
+          "mae": 280.82,
+          "rmse": 344.88,
+          "bias": 4.08,
+          "r2": 0.3584,
+          "pearson_r": 0.6067,
+          "coverage": 0.8,
+          "mean_half_width": 446.7
+        },
+        "rapid": {
+          "count": 44,
+          "unique_players": 43,
+          "mae": 250.05,
+          "rmse": 310.28,
+          "bias": 0.86,
+          "r2": 0.4931,
+          "pearson_r": 0.7052,
+          "coverage": 0.7955,
+          "mean_half_width": 443.32
+        },
+        "classical": {
+          "count": 46,
+          "unique_players": 40,
+          "mae": 213.43,
+          "rmse": 271.62,
+          "bias": -2.17,
+          "r2": 0.5088,
+          "pearson_r": 0.7134,
+          "coverage": 0.8696,
+          "mean_half_width": 380.15
+        }
+      },
+      "skipped": 0
+    },
+    "test_metrics": {
+      "overall": {
+        "count": 60,
+        "unique_players": 60,
+        "mae": 302.42,
+        "rmse": 379.22,
+        "bias": -20.52,
+        "r2": 0.1832,
+        "pearson_r": 0.4692,
+        "coverage": 0.75,
+        "mean_half_width": 433.02
+      },
+      "by_time_control": {
+        "bullet": {
+          "count": 10,
+          "unique_players": 10,
+          "mae": 297.7,
+          "rmse": 356.84,
+          "bias": -144.3,
+          "r2": -0.1388,
+          "pearson_r": 0.3804,
+          "coverage": 0.8,
+          "mean_half_width": 450.0
+        },
+        "blitz": {
+          "count": 20,
+          "unique_players": 20,
+          "mae": 378.1,
+          "rmse": 448.6,
+          "bias": -14.0,
+          "r2": -0.2069,
+          "pearson_r": 0.1704,
+          "coverage": 0.65,
+          "mean_half_width": 445.6
+        },
+        "rapid": {
+          "count": 16,
+          "unique_players": 16,
+          "mae": 342.5,
+          "rmse": 418.87,
+          "bias": 17.0,
+          "r2": 0.4366,
+          "pearson_r": 0.677,
+          "coverage": 0.625,
+          "mean_half_width": 445.5
+        },
+        "classical": {
+          "count": 14,
+          "unique_players": 14,
+          "mae": 151.86,
+          "rmse": 193.25,
+          "bias": 15.71,
+          "r2": 0.2874,
+          "pearson_r": 0.6521,
+          "coverage": 1.0,
+          "mean_half_width": 388.64
+        }
+      },
+      "skipped": 0
+    }
+  }
+}

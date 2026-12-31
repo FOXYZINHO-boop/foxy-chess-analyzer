@@ -15,6 +15,7 @@ from .. import evalutil
 from ..i18n import t
 from ..review.classify import GameReview, MoveReview
 from ..review.criteria import BAD_CLASSES, CLASS_ORDER, MoveClass, class_label
+from . import theme
 from .badges import badge_icon, badge_pixmap
 from .evalgraph import EvalGraph
 from .mascot import MascotMood, mascot_mood_for_class, mascot_pixmap
@@ -28,6 +29,19 @@ def _san_mentioned_in(san: str, text: str) -> bool:
     escaped = re.escape(san)
     tail = r"(?![A-Za-z0-9])" if san[-1].isalnum() else ""
     return re.search(rf"(?<![A-Za-z0-9]){escaped}{tail}", text) is not None
+
+
+_TC_I18N_KEYS: dict[str, str] = {
+    "bullet": "review.tc_bullet",
+    "blitz": "review.tc_blitz",
+    "rapid": "review.tc_rapid",
+    "classical": "review.tc_classical",
+}
+
+
+def _tc_label(time_control: str) -> str:
+    key = _TC_I18N_KEYS.get((time_control or "").lower())
+    return t(key) if key else (time_control or t("review.tc_blitz"))
 
 
 class _WrappingLabel(QLabel):
@@ -132,6 +146,51 @@ class _VisibleFlowLayout(FlowLayout):
         return total_h + m.top() + m.bottom()
 
 
+class _CompactPairLayout(FlowLayout):
+    """Single-line spread pair (leading/trailing) that wraps onto 2 lines when narrow."""
+
+    def _do_layout(self, rect: QRect, test_only: bool) -> int:
+        m = self.contentsMargins()
+        eff = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
+        items = [
+            (it, it.sizeHint().width(), it.sizeHint().height())
+            for it in self._items
+            if it.widget() is None or not it.widget().isHidden()
+        ]
+        if not items:
+            return m.top() + m.bottom()
+
+        parent_w = self.parentWidget()
+        rtl = parent_w is not None and parent_w.layoutDirection() == Qt.RightToLeft
+
+        if len(items) == 2:
+            (it0, w0, h0), (it1, w1, h1) = items
+            if w0 + self._h_spacing + w1 <= eff.width():
+                row_h = max(h0, h1)
+                if not test_only:
+                    y0 = eff.y() + (row_h - h0) // 2
+                    y1 = eff.y() + (row_h - h1) // 2
+                    if rtl:
+                        it0.setGeometry(QRect(QPoint(eff.right() + 1 - w0, y0), QSize(w0, h0)))
+                        it1.setGeometry(QRect(QPoint(eff.x(), y1), QSize(w1, h1)))
+                    else:
+                        it0.setGeometry(QRect(QPoint(eff.x(), y0), QSize(w0, h0)))
+                        it1.setGeometry(QRect(QPoint(eff.right() + 1 - w1, y1), QSize(w1, h1)))
+                return row_h + m.top() + m.bottom()
+
+            total_h = h0 + self._v_spacing + h1
+            if not test_only:
+                if rtl:
+                    it0.setGeometry(QRect(QPoint(eff.right() + 1 - w0, eff.y()), QSize(w0, h0)))
+                    it1.setGeometry(QRect(QPoint(eff.x(), eff.y() + h0 + self._v_spacing), QSize(w1, h1)))
+                else:
+                    it0.setGeometry(QRect(QPoint(eff.x(), eff.y()), QSize(w0, h0)))
+                    it1.setGeometry(QRect(QPoint(eff.x(), eff.y() + h0 + self._v_spacing), QSize(w1, h1)))
+            return total_h + m.top() + m.bottom()
+
+        return super()._do_layout(rect, test_only)
+
+
 class _CategoryPill(QFrame):
     clicked = Signal(object)  # MoveClass
 
@@ -197,33 +256,69 @@ class ReviewPanel(QFrame):
         lay.setContentsMargins(9, 8, 9, 8)
         lay.setSpacing(6)
 
-        # Accuracy cards (White / Black)
+        # Accuracy + Foxy Game Rating cards (White / Black)
         acc_row = QHBoxLayout()
         acc_row.setSpacing(8)
 
         self.white_card = QFrame()
         self.white_card.setObjectName("white_acc_card")
-        wl = QHBoxLayout(self.white_card)
-        wl.setContentsMargins(10, 4, 10, 4)
+        wl = QVBoxLayout(self.white_card)
+        wl.setContentsMargins(9, 4, 9, 4)
+        wl.setSpacing(1)
+
+        w_top = QHBoxLayout()
+        w_top.setContentsMargins(0, 0, 0, 0)
+        w_top.setSpacing(6)
         self.white_lbl = QLabel()
         self.white_lbl.setObjectName("white_acc_lbl")
-        wl.addWidget(self.white_lbl)
-        wl.addStretch(1)
+        w_top.addWidget(self.white_lbl)
+        w_top.addStretch(1)
         self.white_acc = QLabel("—")
         self.white_acc.setObjectName("white_acc_val")
-        wl.addWidget(self.white_acc)
+        w_top.addWidget(self.white_acc)
+        wl.addLayout(w_top)
+
+        w_bot_w = QWidget()
+        w_bot_w.setStyleSheet("background: transparent;")
+        w_bot = _CompactPairLayout(w_bot_w, margin=0, h_spacing=6, v_spacing=1)
+        self.white_rating_lbl = QLabel()
+        self.white_rating_lbl.setObjectName("white_rating_lbl")
+        self.white_rating_val = QLabel("—")
+        self.white_rating_val.setObjectName("white_rating_val")
+        self.white_rating_val.setLayoutDirection(Qt.LeftToRight)
+        w_bot.addWidget(self.white_rating_lbl)
+        w_bot.addWidget(self.white_rating_val)
+        wl.addWidget(w_bot_w)
 
         self.black_card = QFrame()
         self.black_card.setObjectName("black_acc_card")
-        bl = QHBoxLayout(self.black_card)
-        bl.setContentsMargins(10, 4, 10, 4)
+        bl = QVBoxLayout(self.black_card)
+        bl.setContentsMargins(9, 4, 9, 4)
+        bl.setSpacing(1)
+
+        b_top = QHBoxLayout()
+        b_top.setContentsMargins(0, 0, 0, 0)
+        b_top.setSpacing(6)
         self.black_lbl = QLabel()
         self.black_lbl.setObjectName("black_acc_lbl")
-        bl.addWidget(self.black_lbl)
-        bl.addStretch(1)
+        b_top.addWidget(self.black_lbl)
+        b_top.addStretch(1)
         self.black_acc = QLabel("—")
         self.black_acc.setObjectName("black_acc_val")
-        bl.addWidget(self.black_acc)
+        b_top.addWidget(self.black_acc)
+        bl.addLayout(b_top)
+
+        b_bot_w = QWidget()
+        b_bot_w.setStyleSheet("background: transparent;")
+        b_bot = _CompactPairLayout(b_bot_w, margin=0, h_spacing=6, v_spacing=1)
+        self.black_rating_lbl = QLabel()
+        self.black_rating_lbl.setObjectName("black_rating_lbl")
+        self.black_rating_val = QLabel("—")
+        self.black_rating_val.setObjectName("black_rating_val")
+        self.black_rating_val.setLayoutDirection(Qt.LeftToRight)
+        b_bot.addWidget(self.black_rating_lbl)
+        b_bot.addWidget(self.black_rating_val)
+        bl.addWidget(b_bot_w)
 
         acc_row.addWidget(self.white_card, 1)
         acc_row.addWidget(self.black_card, 1)
@@ -492,11 +587,95 @@ class ReviewPanel(QFrame):
         self.coach_footer.setVisible(show_best or is_bad)
         self._refresh_coach_geometry()
 
+    def _set_label_muted(self, label: QLabel, muted: bool) -> None:
+        val = "true" if muted else "false"
+        if label.property("muted") != val:
+            label.setProperty("muted", val)
+            st = label.style()
+            if st is not None:
+                st.unpolish(label)
+                st.polish(label)
+
+    def _format_rating_value(self, estimate, *, is_white: bool) -> str:
+        range_color = theme.WHITE_CARD_MUTED if is_white else theme.MUTED
+        range_str = f"\u2066{estimate.lower}\u2013{estimate.upper}\u2069"
+        return (
+            f"{estimate.rating} "
+            f"<span style='color:{range_color}; font-size:10px; font-weight:500;'>({range_str})</span>"
+        )
+
+    def _rating_tooltip(self, estimate) -> str:
+        if estimate is None:
+            return t("review.foxy_rating_na_tip")
+        range_str = f"\u2066{estimate.lower}\u2013{estimate.upper}\u2069"
+        confidence = int(round(getattr(estimate, "confidence_level", 0.80) * 100))
+        tc_name = _tc_label(getattr(estimate, "time_control", "blitz"))
+        key = (
+            "review.foxy_rating_tip_assumed"
+            if getattr(estimate, "time_control_assumed", False)
+            else "review.foxy_rating_tip"
+        )
+        return t(
+            key,
+            rating=estimate.rating,
+            range=range_str,
+            confidence=confidence,
+            moves=estimate.informative_moves,
+            tc=tc_name,
+        )
+
+    def _apply_side_rating(
+        self,
+        estimate,
+        *,
+        is_white: bool,
+        card: QFrame,
+        acc_tip_key: str,
+        lbl: QLabel,
+        val: QLabel,
+    ) -> None:
+        if self._review is None:
+            val.setText("—")
+            self._set_label_muted(val, True)
+            tip = t("review.foxy_rating_na_tip")
+        elif estimate is None:
+            val.setText(t("review.foxy_rating_na"))
+            self._set_label_muted(val, True)
+            tip = t("review.foxy_rating_na_tip")
+        else:
+            val.setText(self._format_rating_value(estimate, is_white=is_white))
+            self._set_label_muted(val, False)
+            tip = self._rating_tooltip(estimate)
+        lbl.setToolTip(tip)
+        val.setToolTip(tip)
+        card.setToolTip(f"{t(acc_tip_key)}\n\n{tip}")
+
+    def _update_rating_display(self) -> None:
+        white_est = getattr(self._review, "white_game_rating", None) if self._review is not None else None
+        black_est = getattr(self._review, "black_game_rating", None) if self._review is not None else None
+        self._apply_side_rating(
+            white_est,
+            is_white=True,
+            card=self.white_card,
+            acc_tip_key="review.white_acc_tip",
+            lbl=self.white_rating_lbl,
+            val=self.white_rating_val,
+        )
+        self._apply_side_rating(
+            black_est,
+            is_white=False,
+            card=self.black_card,
+            acc_tip_key="review.black_acc_tip",
+            lbl=self.black_rating_lbl,
+            val=self.black_rating_val,
+        )
+
     def retranslate_ui(self) -> None:
         self.white_lbl.setText(t("app.white"))
         self.black_lbl.setText(t("app.black"))
-        self.white_card.setToolTip(t("review.white_acc_tip"))
-        self.black_card.setToolTip(t("review.black_acc_tip"))
+        self.white_rating_lbl.setText(t("review.foxy_rating"))
+        self.black_rating_lbl.setText(t("review.foxy_rating"))
+        self._update_rating_display()
         self.exit_retry_btn.setText(t("app.exit"))
         self.graph.retranslate_ui()
         if self._review is not None:
@@ -511,6 +690,9 @@ class ReviewPanel(QFrame):
         self._coach_ply = 0
         self._revealed_plies.clear()
         self._moment_buttons.clear()
+        self.white_acc.setText("—")
+        self.black_acc.setText("—")
+        self._update_rating_display()
         self.graph.clear()
         self.retry_banner.setVisible(False)
         self._render_coach()
@@ -521,6 +703,7 @@ class ReviewPanel(QFrame):
         self._revealed_plies.clear()
         self.white_acc.setText(f"{review.white_accuracy:.1f}%")
         self.black_acc.setText(f"{review.black_accuracy:.1f}%")
+        self._update_rating_display()
 
         markers = {m.ply: m.move_class for m in review.moves}
         labels = {}

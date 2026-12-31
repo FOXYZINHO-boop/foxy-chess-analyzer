@@ -49,6 +49,11 @@ def main() -> int:
         print("ERRO: Copying.txt do Stockfish não encontrado em engine/windows/. Rode: python scripts/fetch_stockfish.py --force")
         return 1
 
+    rating_model = ROOT / "assets" / "rating_model.json"
+    if not rating_model.is_file():
+        print("ERRO: Modelo de rating não encontrado em assets/rating_model.json.")
+        return 1
+
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm",
