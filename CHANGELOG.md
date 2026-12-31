@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **Main Window UI & Board Polish:**
+  - **Docked Evaluation Bar:** Moved the vertical evaluation bar directly beside the left edge of the board (~10 px gap, aligned vertically to ranks 8 and 1 across window resizes and Arabic RTL) with a slightly wider (`40 px`) layout and bolder `11 px` readout for easier glancing.
+  - **Outer Board Coordinates:** Moved rank (`1–8`) and file (`a–h`) labels into subtle outer gutters around the 64 squares (`foxy/ui/board.py`), eliminating overlap with piece SVGs (including black pieces on the bottom rank and in Flip mode).
+  - **Analysis Progress & Cancel Hierarchy:** Made the full-game progress bar taller (`24 px`, formatted cleanly as `87% · 119/137 · 00:09`) as the primary highlight during analysis, paired with a compact secondary outlined **Cancel Analysis** button beside it.
+  - **PV Evaluation Badges:** Styled Stockfish principal-variation scores inside high-contrast color-tinted pills before each move sequence (green for White+, red for Black+, neutral for equal).
+  - **Navigation Buttons, Arrows & Toolbar Grouping:** Increased footer navigation button height (`34 px`) with crisp 2× HiDPI vector transport icons, balanced best-move arrow opacity and proportions, and added a subtle vertical divider in the top toolbar separating import actions from review/export actions.
+
+---
+
 ## [2.4.3] - 2026-12-31
 
 ### Changed
