@@ -25,7 +25,7 @@ class EvalBar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setLayoutDirection(Qt.LeftToRight)
-        self.setFixedWidth(34)
+        self.setFixedWidth(40)
         self._frac = 0.5
         self._target = 0.5
         self._white_ahead = True
@@ -38,7 +38,7 @@ class EvalBar(QWidget):
         self._anim.setDuration(190)
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._font = QFont(self.font())
-        self._font.setPixelSize(10)
+        self._font.setPixelSize(11)
         self._font.setBold(True)
         self.retranslate_ui()
 
@@ -138,7 +138,7 @@ class EvalBar(QWidget):
         # Score text on the leading side
         p.setFont(self._font)
         at_bottom = self._white_ahead != self._flipped
-        tr = QRectF(r.x(), r.bottom() - 20 if at_bottom else r.y() + 3, r.width(), 17)
+        tr = QRectF(r.x(), r.bottom() - 26 if at_bottom else r.y() + 4, r.width(), 22)
         p.setPen(QColor("#0d1117") if self._white_ahead else QColor("#f1f5f9"))
         p.drawText(tr, Qt.AlignCenter, self._text)
         p.restore()

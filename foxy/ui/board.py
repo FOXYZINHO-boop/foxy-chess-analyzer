@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QMenu, QSizePolicy, QWidget
 from ..board_themes import DEFAULT_BOARD_THEME, get_board_theme
 from ..i18n import t
 from ..pieces import DEFAULT_PIECE_SET, is_valid_piece_set, piece_set_dir
-from .theme import ACCENT, BORDER
+from .theme import ACCENT, BORDER, MUTED
 
 Arrow = Tuple[int, int, str]  # (from_sq, to_sq, color)
 _PROMO_KEYS = (
@@ -234,11 +234,44 @@ class BoardWidget(QWidget):
             self.update()
 
     # ---- geometry ----
-    def _geom(self):
-        side = min(self.width(), self.height()) - 2
-        side = max(8, side)
-        sq = side / 8
-        return (self.width() - side) / 2, (self.height() - side) / 2, sq
+    def _geom_with_gutters(self) -> Tuple[float, float, float, int, int]:
+        w, h = self.width(), self.height()
+        top, right = 4, 4
+        min_g = 16
+        sq_est = max(
+            1.0,
+            min(
+                (w - right) / 8.28,
+                (h - top) / 8.26,
+                (w - min_g - right) / 8.0,
+                (h - top - min_g) / 8.0,
+            ),
+        )
+        left = max(min_g, int(round(sq_est * 0.28)))
+        bottom = max(min_g, int(round(sq_est * 0.26)))
+        avail_w = max(8, w - left - right)
+        avail_h = max(8, h - top - bottom)
+        side = max(8, min(avail_w, avail_h))
+        s = side / 8.0
+        total_w = left + side + right
+        total_h = top + side + bottom
+        ox = (w - total_w) / 2.0 + left
+        oy = (h - total_h) / 2.0 + top
+        return ox, oy, s, left, bottom
+
+    def _geom(self) -> Tuple[float, float, float]:
+        ox, oy, s, _, _ = self._geom_with_gutters()
+        return ox, oy, s
+
+    def board_rect(self) -> QRectF:
+        """Return the 8x8 square area rectangle in widget coordinates."""
+        ox, oy, s = self._geom()
+        side = s * 8.0
+        return QRectF(ox, oy, side, side)
+
+    def square_area_size(self) -> float:
+        """Return the pixel side length of the 8x8 square area."""
+        return self._geom()[2] * 8.0
 
     def _sq_rect(self, sq: int) -> QRectF:
         ox, oy, s = self._geom()
@@ -360,10 +393,11 @@ class BoardWidget(QWidget):
 
     def _paint_static_board(self, p: QPainter) -> None:
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
-        ox, oy, s = self._geom()
+        ox, oy, s, left, bottom = self._geom_with_gutters()
+        side = s * 8.0
         font = QFont(self.font())
-        font.setPointSizeF(max(7.0, s * 0.145))
-        font.setBold(True)
+        font.setPixelSize(max(10, int(round(s * 0.175))))
+        font.setWeight(QFont.DemiBold)
         p.setFont(font)
 
         theme = self._theme
@@ -371,8 +405,6 @@ class BoardWidget(QWidget):
         dark_col = QColor(theme.dark)
         last_move_col = QColor(*theme.last_move_rgba)
         select_col = QColor(*theme.select_rgba)
-        coord_on_light = QColor(theme.coord_on_light)
-        coord_on_dark = QColor(theme.coord_on_dark)
 
         for sq in chess.SQUARES:
             r = self._sq_rect(sq)
@@ -390,28 +422,17 @@ class BoardWidget(QWidget):
         # Subtle outer frame around board
         p.setPen(QPen(QColor(BORDER), 1.0))
         p.setBrush(Qt.NoBrush)
-        p.drawRect(QRectF(ox - 0.5, oy - 0.5, s * 8 + 1.0, s * 8 + 1.0))
+        p.drawRect(QRectF(ox - 0.5, oy - 0.5, side + 1.0, side + 1.0))
 
-        # Coordinates (always standard a-h / 1-8 LTR corners)
-        bottom_rank = 7 if self.flipped else 0
-        left_file = 7 if self.flipped else 0
+        # Outer-gutter coordinates (zero overlap with pieces, always LTR)
+        p.setPen(QColor(MUTED))
         for i in range(8):
             f = 7 - i if self.flipped else i
-            r = self._sq_rect(chess.square(f, bottom_rank))
-            p.setPen(coord_on_light if (f + bottom_rank) % 2 == 1 else coord_on_dark)
-            p.drawText(
-                r.adjusted(0, 0, -s * 0.06, -s * 0.04),
-                Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignBottom,
-                "abcdefgh"[f],
-            )
+            file_rect = QRectF(ox + i * s, oy + side + 1.0, s, max(1.0, bottom - 1.0))
+            p.drawText(file_rect, Qt.AlignCenter | Qt.AlignAbsolute, "abcdefgh"[f])
             rk = i if self.flipped else 7 - i
-            r = self._sq_rect(chess.square(left_file, rk))
-            p.setPen(coord_on_light if (left_file + rk) % 2 == 1 else coord_on_dark)
-            p.drawText(
-                r.adjusted(s * 0.06, s * 0.04, 0, 0),
-                Qt.AlignLeft | Qt.AlignAbsolute | Qt.AlignTop,
-                str(rk + 1),
-            )
+            rank_rect = QRectF(ox - left, oy + i * s, max(1.0, left - 1.0), s)
+            p.drawText(rank_rect, Qt.AlignCenter | Qt.AlignAbsolute, str(rk + 1))
 
         # Legal move targets (cached & deduplicated)
         active_sq = self._drag_sq if self._dragging_piece else self._selected
@@ -443,13 +464,13 @@ class BoardWidget(QWidget):
 
         # Arrows (engine / review + manual)
         for a in self.arrows:
-            self._draw_arrow(p, *a, s)
+            self._draw_arrow(p, *a, s, alpha=168)
         for a in self.user_arrows:
-            self._draw_arrow(p, *a, s)
+            self._draw_arrow(p, *a, s, alpha=190)
         if self._rdrag_from is not None and self._rdrag_to is not None and self._rdrag_from != self._rdrag_to:
-            self._draw_arrow(p, self._rdrag_from, self._rdrag_to, ACCENT, s)
+            self._draw_arrow(p, self._rdrag_from, self._rdrag_to, ACCENT, s, alpha=190)
 
-        # Move classification badge (clamped inside widget bounds so top rank never clips)
+        # Move classification badge (clamped safely inside widget bounds)
         if self._badge is not None:
             from .badges import badge_pixmap
             bsq, mclass = self._badge
@@ -457,7 +478,7 @@ class BoardWidget(QWidget):
             bsize = max(16, int(s * 0.34))
             pm = badge_pixmap(mclass, bsize)
             bx = max(1.0, min(self.width() - bsize - 1.0, r.right() - bsize * 0.82))
-            by = max(1.0, r.top() - bsize * 0.18)
+            by = max(1.0, min(self.height() - bsize - 1.0, r.top() - bsize * 0.18))
             p.drawPixmap(QPointF(bx, by), pm)
 
     def paintEvent(self, e):
@@ -510,11 +531,11 @@ class BoardWidget(QWidget):
                         pm,
                     )
 
-    def _draw_arrow(self, p: QPainter, frm: int, to: int, color: str, s: float) -> None:
+    def _draw_arrow(self, p: QPainter, frm: int, to: int, color: str, s: float, alpha: int = 168) -> None:
         a, b = self._sq_rect(frm).center(), self._sq_rect(to).center()
-        w, head = s * 0.16, s * 0.36
+        w, head = s * 0.125, s * 0.30
         c = QColor(color)
-        c.setAlpha(215)
+        c.setAlpha(alpha)
 
         if is_knight_delta(frm, to):
             self._draw_knight_arrow(p, frm, to, a, b, c, w, head, s)
@@ -527,7 +548,7 @@ class BoardWidget(QWidget):
         ux, uy = dx / length, dy / length
         end = QPointF(b.x() - ux * head * 0.8, b.y() - uy * head * 0.8)
         p.setPen(QPen(c, w, Qt.SolidLine, Qt.RoundCap))
-        p.drawLine(QPointF(a.x() + ux * s * 0.1, a.y() + uy * s * 0.1), end)
+        p.drawLine(QPointF(a.x() + ux * s * 0.12, a.y() + uy * s * 0.12), end)
         self._draw_arrowhead(p, b, ux, uy, head, c)
 
     def _draw_knight_arrow(
@@ -570,8 +591,8 @@ class BoardWidget(QWidget):
         p.setBrush(c)
         p.drawPolygon(QPolygonF([
             tip,
-            QPointF(base.x() + nx * head * 0.52, base.y() + ny * head * 0.52),
-            QPointF(base.x() - nx * head * 0.52, base.y() - ny * head * 0.52),
+            QPointF(base.x() + nx * head * 0.46, base.y() + ny * head * 0.46),
+            QPointF(base.x() - nx * head * 0.46, base.y() - ny * head * 0.46),
         ]))
 
     # ---- interaction ----

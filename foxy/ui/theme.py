@@ -123,8 +123,8 @@ QToolBar {{
 }}
 QToolBar::separator {{
     width: 1px;
-    background: {BORDER};
-    margin: 4px 6px;
+    background: {BORDER_HOVER};
+    margin: 6px 8px;
 }}
 QToolBar QToolButton {{
     background: transparent;
@@ -210,12 +210,35 @@ QPushButton#primary:disabled {{
     border-color: #3d311b;
 }}
 
+QPushButton#cancel_btn {{
+    background: {SURFACE};
+    border: 1px solid {BORDER_HOVER};
+    border-radius: {RADIUS_SM};
+    color: {TEXT_SECONDARY};
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 10px;
+    min-height: 18px;
+}}
+QPushButton#cancel_btn:hover {{
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(248, 113, 113, 0.55);
+    color: #fecaca;
+}}
+QPushButton#cancel_btn:pressed {{
+    background: rgba(239, 68, 68, 0.22);
+    border-color: rgba(248, 113, 113, 0.70);
+    color: #fecaca;
+}}
+
 QPushButton#nav_btn {{
     background: {PANEL};
     border: 1px solid {BORDER};
     border-radius: {RADIUS_MD};
-    padding: 6px 10px;
-    font-weight: 600;
+    padding: 5px 10px;
+    min-height: 22px;
+    font-size: 14px;
+    font-weight: 700;
     color: {TEXT_SECONDARY};
 }}
 QPushButton#nav_btn:hover {{
@@ -336,17 +359,17 @@ QTabBar::tab:selected {{
 /* ---- Progress Bar ---- */
 QProgressBar {{
     background: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: {RADIUS_SM};
+    border: 1px solid {BORDER_HOVER};
+    border-radius: 7px;
     text-align: center;
-    height: 16px;
-    font-size: 11px;
+    height: 24px;
+    font-size: 11.5px;
     color: {PROGRESS_TEXT};
     font-weight: 700;
 }}
 QProgressBar::chunk {{
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {PROGRESS_CHUNK_START}, stop:1 {PROGRESS_CHUNK_END});
-    border-radius: 5px;
+    border-radius: 6px;
 }}
 
 /* ---- Tables ---- */

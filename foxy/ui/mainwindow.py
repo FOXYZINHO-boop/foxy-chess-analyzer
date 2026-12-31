@@ -8,8 +8,11 @@ from typing import Dict, List, Optional
 
 import chess
 import chess.pgn
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import (
+    QAction, QActionGroup, QColor, QIcon, QKeySequence, QPainter, QPixmap,
+    QPolygonF, QShortcut,
+)
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox,
@@ -79,6 +82,131 @@ def _game_has_variations(game: chess.pgn.Game) -> bool:
             return True
         stack.extend(node.variations)
     return False
+
+
+_NAV_ICON_CACHE: Dict[tuple, QIcon] = {}
+
+
+def _nav_icon(kind: str, color: str = "#cbd5e1", size: int = 15) -> QIcon:
+    """Crisp HiDPI vector transport icon (no font glyph/bidi issues)."""
+    key = (kind, color, size)
+    cached = _NAV_ICON_CACHE.get(key)
+    if cached is not None:
+        return cached
+    dpr = 2.0
+    pm = QPixmap(int(round(size * dpr)), int(round(size * dpr)))
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    c = QColor(color)
+    p.setPen(Qt.NoPen)
+    p.setBrush(c)
+    s = float(size)
+    cy = s * 0.50
+    half_h = s * 0.31
+    bar_w = max(1.8, s * 0.13)
+    bar_h = half_h * 2.0
+    top_y = cy - half_h
+
+    if kind == "start":
+        p.drawRoundedRect(QRectF(s * 0.18, top_y, bar_w, bar_h), 0.7, 0.7)
+        tri = QPolygonF([
+            QPointF(s * 0.80, top_y),
+            QPointF(s * 0.35, cy),
+            QPointF(s * 0.80, top_y + bar_h),
+        ])
+        p.drawPolygon(tri)
+    elif kind == "prev":
+        tri = QPolygonF([
+            QPointF(s * 0.68, top_y),
+            QPointF(s * 0.28, cy),
+            QPointF(s * 0.68, top_y + bar_h),
+        ])
+        p.drawPolygon(tri)
+    elif kind == "next":
+        tri = QPolygonF([
+            QPointF(s * 0.32, top_y),
+            QPointF(s * 0.72, cy),
+            QPointF(s * 0.32, top_y + bar_h),
+        ])
+        p.drawPolygon(tri)
+    elif kind == "end":
+        tri = QPolygonF([
+            QPointF(s * 0.20, top_y),
+            QPointF(s * 0.65, cy),
+            QPointF(s * 0.20, top_y + bar_h),
+        ])
+        p.drawPolygon(tri)
+        p.drawRoundedRect(QRectF(s * 0.82 - bar_w, top_y, bar_w, bar_h), 0.7, 0.7)
+    p.end()
+
+    icon = QIcon(pm)
+    _NAV_ICON_CACHE[key] = icon
+    return icon
+
+
+class _BoardDockWidget(QWidget):
+    """Docks EvalBar to the left edge of the actual 8x8 board area (always LTR)."""
+
+    def __init__(
+        self,
+        evalbar: EvalBar,
+        board: BoardWidget,
+        gap: int = 10,
+        parent: Optional[QWidget] = None,
+    ):
+        super().__init__(parent)
+        self.setLayoutDirection(Qt.LeftToRight)
+        self.setMinimumWidth(360)
+        self._evalbar = evalbar
+        self._board = board
+        self._gap = gap
+        self._board.setParent(self)
+        self._evalbar.setParent(self)
+        self._evalbar.raise_()
+
+    def sync_layout(self) -> None:
+        w = self.width()
+        h = self.height()
+        if w <= 0 or h <= 0:
+            return
+        eval_w = max(self._evalbar.width(), self._evalbar.sizeHint().width(), 1)
+        board_x = eval_w + self._gap
+        board_w = max(1, w - board_x)
+        self._board.setGeometry(board_x, 0, board_w, h)
+
+        if hasattr(self._board, "_geom_with_gutters"):
+            ox, oy, sq, left_g, _bottom_g = self._board._geom_with_gutters()
+            br = QRectF(ox, oy, sq * 8.0, sq * 8.0)
+            left_edge = board_x + br.left() - left_g
+        elif hasattr(self._board, "board_rect"):
+            br = self._board.board_rect()
+            left_edge = board_x + br.left()
+        elif hasattr(self._board, "_geom"):
+            ox, oy, sq = self._board._geom()
+            side = sq * 8.0
+            br = QRectF(ox, oy, side, side)
+            left_edge = board_x + br.left()
+        else:
+            br = QRectF(0, 0, board_w, h)
+            left_edge = board_x
+
+        top_y = int(round(br.top()))
+        bar_h = max(40, int(round(br.height())))
+        top_y = max(0, min(top_y, max(0, h - bar_h)))
+        bar_x = int(round(left_edge - self._gap - eval_w))
+        bar_x = max(0, min(bar_x, max(0, int(round(left_edge)) - eval_w)))
+        self._evalbar.setGeometry(bar_x, top_y, eval_w, bar_h)
+        self._evalbar.raise_()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.sync_layout()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.sync_layout()
 
 
 class MainWindow(QMainWindow):
@@ -231,9 +359,8 @@ class MainWindow(QMainWindow):
         self.live_btn.setToolTip(t("engine.live_tip"))
         self.cfg_btn.setText(t("engine.config_short"))
         self.cfg_btn.setToolTip(t("engine.config_tip"))
-        self.analyze_btn.setText(
-            t("engine.cancel_analysis") if self.service.is_job_running() else t("engine.analyze_game")
-        )
+        self.analyze_btn.setText(t("engine.analyze_game"))
+        self.cancel_job_btn.setText(t("engine.cancel_analysis"))
         self._update_job_info()
         if not self.engine:
             self.engine_lines.setText(t("engine.no_engine"))
@@ -306,13 +433,6 @@ class MainWindow(QMainWindow):
         splitter.setChildrenCollapsible(False)
         lay.addWidget(splitter)
 
-        left_w = QWidget()
-        left_w.setLayoutDirection(Qt.LeftToRight)
-        left_w.setMinimumWidth(360)
-        self.left_pane = left_w
-        left_lay = QHBoxLayout(left_w)
-        left_lay.setContentsMargins(0, 0, 0, 0)
-        left_lay.setSpacing(10)
         self.evalbar = EvalBar()
         self.board = BoardWidget(
             piece_set=self.settings.piece_set,
@@ -320,8 +440,8 @@ class MainWindow(QMainWindow):
         )
         self.board_widget = self.board
         self.board.moveMade.connect(self._on_user_move)
-        left_lay.addWidget(self.evalbar)
-        left_lay.addWidget(self.board, 1)
+        left_w = _BoardDockWidget(self.evalbar, self.board, gap=10)
+        self.left_pane = left_w
         splitter.addWidget(left_w)
 
         right_w = QWidget()
@@ -418,13 +538,26 @@ class MainWindow(QMainWindow):
         job_row.addWidget(self.analyze_btn)
         c2.addLayout(job_row)
 
+        self.job_progress_row = QHBoxLayout()
+        self.job_progress_row.setContentsMargins(0, 0, 0, 0)
+        self.job_progress_row.setSpacing(8)
         self.job_bar = QProgressBar()
+        self.job_bar.setTextVisible(True)
         self.job_bar.setVisible(False)
+        self.cancel_job_btn = QPushButton()
+        self.cancel_job_btn.setObjectName("cancel_btn")
+        self.cancel_job_btn.setCursor(Qt.PointingHandCursor)
+        self.cancel_job_btn.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.cancel_job_btn.setVisible(False)
+        self.cancel_job_btn.clicked.connect(lambda: self._cancel_active_job(invalidate_signals=False))
+        self.job_progress_row.addWidget(self.job_bar, 1)
+        self.job_progress_row.addWidget(self.cancel_job_btn)
+        c2.addLayout(self.job_progress_row)
+
         self.job_info = QLabel("")
         self.job_info.setObjectName("muted")
         self.job_info.setWordWrap(True)
         self.job_info.setVisible(False)
-        c2.addWidget(self.job_bar)
         c2.addWidget(self.job_info)
 
         self.engine_status = QLabel(t("engine.stopped"))
@@ -480,7 +613,7 @@ class MainWindow(QMainWindow):
         self.right_splitter.addWidget(bottom_box)
         self.right_splitter.setStretchFactor(0, 2)
         self.right_splitter.setStretchFactor(1, 3)
-        self.right_splitter.setSizes([205, 340])
+        self.right_splitter.setSizes([235, 295])
         side.addWidget(self.right_splitter, 1)
 
         # Navigation bar: transport controls stay strictly LTR even in Arabic RTL
@@ -493,19 +626,21 @@ class MainWindow(QMainWindow):
         tr_lay.setContentsMargins(0, 0, 0, 0)
         tr_lay.setSpacing(6)
 
-        # Wrap transport glyphs in Unicode LRI..PDI so RTL bidi never mirrors < / > / ‹ / ›
-        self.nav_start_btn = QPushButton("\u2066|<\u2069")
-        self.nav_prev_btn = QPushButton("\u2066‹\u2069")
-        self.nav_next_btn = QPushButton("\u2066›\u2069")
-        self.nav_end_btn = QPushButton("\u2066>|\u2069")
-        for b, fn in (
-            (self.nav_start_btn, self._go_start),
-            (self.nav_prev_btn, self._prev_move),
-            (self.nav_next_btn, self._next_move),
-            (self.nav_end_btn, self._go_end),
+        self.nav_start_btn = QPushButton()
+        self.nav_prev_btn = QPushButton()
+        self.nav_next_btn = QPushButton()
+        self.nav_end_btn = QPushButton()
+        for b, icon_kind, fn in (
+            (self.nav_start_btn, "start", self._go_start),
+            (self.nav_prev_btn, "prev", self._prev_move),
+            (self.nav_next_btn, "next", self._next_move),
+            (self.nav_end_btn, "end", self._go_end),
         ):
             b.setObjectName("nav_btn")
             b.setLayoutDirection(Qt.LeftToRight)
+            b.setIcon(_nav_icon(icon_kind, size=15))
+            b.setIconSize(QSize(15, 15))
+            b.setMinimumHeight(34)
             b.setCursor(Qt.PointingHandCursor)
             b.setFocusPolicy(Qt.NoFocus)
             b.clicked.connect(fn)
@@ -513,6 +648,7 @@ class MainWindow(QMainWindow):
 
         self.nav_flip_btn = QPushButton()
         self.nav_flip_btn.setObjectName("nav_btn")
+        self.nav_flip_btn.setMinimumHeight(34)
         self.nav_flip_btn.setCursor(Qt.PointingHandCursor)
         self.nav_flip_btn.setFocusPolicy(Qt.NoFocus)
         self.nav_flip_btn.clicked.connect(self._flip)
@@ -589,6 +725,8 @@ class MainWindow(QMainWindow):
             act.triggered.connect(fn)
             tb.addAction(act)
             self._tb_actions[key] = act
+            if key == "sample":
+                tb.addSeparator()
 
         spacer = QWidget()
         spacer.setStyleSheet("background: transparent;")
@@ -806,6 +944,9 @@ class MainWindow(QMainWindow):
         self._pos_analyses.clear()
         self.review_panel.clear_review()
         self.job_bar.setVisible(False)
+        self.cancel_job_btn.setEnabled(True)
+        self.cancel_job_btn.setVisible(False)
+        self.analyze_btn.setVisible(True)
         self.job_info.setVisible(False)
 
         # Auto-restore previously saved variations when reopening a game without inline variations
@@ -1317,18 +1458,27 @@ class MainWindow(QMainWindow):
                 san = board.variation_san(list(ln.pv[:8]))
             except ValueError:
                 san = " ".join(m.uci() for m in ln.pv[:8])
-            col = (
-                "#86efac"
-                if (ln.mate or 0) > 0 or (ln.cp or 0) > 30
-                else ("#fca5a5" if (ln.mate or 0) < 0 or (ln.cp or 0) < -30 else "#cbd5e1")
-            )
+            if (ln.mate or 0) > 0 or (ln.cp or 0) > 30:
+                bg, fg = "#173326", "#86efac"
+            elif (ln.mate or 0) < 0 or (ln.cp or 0) < -30:
+                bg, fg = "#3a1d22", "#fca5a5"
+            else:
+                bg, fg = "#263044", "#f1f5f9"
             score_txt = html.escape(evalutil.format_score(ln.cp, ln.mate))
             san_txt = html.escape(san)
             rows.append(
-                f"<div dir='ltr' style='text-align:left;'>"
-                f"<b style='color:{col}'>{score_txt}</b>&nbsp;&nbsp;{san_txt}</div>"
+                f"<tr>"
+                f"<td style='background-color:{bg}; color:{fg}; padding:1px 6px; "
+                f"text-align:center; white-space:nowrap; vertical-align:middle;' width='54'>"
+                f"<b style='color:{fg}; font-size:11px;'>{score_txt}</b></td>"
+                f"<td style='color:#e2e8f0; padding:1px 0 1px 6px; vertical-align:middle; "
+                f"font-size:12px;'>{san_txt}</td>"
+                f"</tr>"
             )
-        return "".join(rows)
+        return (
+            "<table dir='ltr' border='0' cellspacing='2' cellpadding='0'>"
+            + "".join(rows) + "</table>"
+        )
 
     def _display_analysis(self, a: PositionAnalysis) -> None:
         if not a.lines:
@@ -1473,6 +1623,13 @@ class MainWindow(QMainWindow):
         elif self._job_info_kind == "failed":
             self.job_info.setText(t("engine.job_failed"))
 
+    @staticmethod
+    def _format_job_bar_text(done: int, total: int, eta: str) -> str:
+        pct = int(round((done / total) * 100)) if total > 0 else 0
+        if eta and eta != "--:--":
+            return f"{pct}% · {done}/{total} · {eta}"
+        return f"{pct}% · {done}/{total}"
+
     # ---------- full game analysis ----------
     def toggle_game_analysis(self) -> None:
         if self.service.is_job_running():
@@ -1489,13 +1646,13 @@ class MainWindow(QMainWindow):
         total = len(self.model.boards)
         self.job_bar.setRange(0, total)
         self.job_bar.setValue(0)
+        self.job_bar.setFormat(self._format_job_bar_text(0, total, "--:--"))
+        self.analyze_btn.setVisible(False)
+        self.job_info.setVisible(False)
         self.job_bar.setVisible(True)
-        self.job_info.setText(
-            t("engine.job_progress_fmt", done=0, total=total, elapsed="00:00", eta="--:--")
-        )
-        self.job_info.setVisible(True)
+        self.cancel_job_btn.setEnabled(True)
+        self.cancel_job_btn.setVisible(True)
         self.top_scroll.ensureWidgetVisible(self.job_bar)
-        self.analyze_btn.setText(t("engine.cancel_analysis"))
         self.statusBar().showMessage(t("engine.job_started_fmt", total=total, depth=d))
         self._job_id = self.service.start_job(self.model.boards, d, self.settings.multipv, tl)
 
@@ -1505,12 +1662,18 @@ class MainWindow(QMainWindow):
         if invalidate_signals:
             self._job_id = new_id
             self.job_bar.setVisible(False)
+            self.cancel_job_btn.setEnabled(True)
+            self.cancel_job_btn.setVisible(False)
+            self.analyze_btn.setVisible(True)
         if was_running:
-            self.analyze_btn.setText(t("engine.analyze_game"))
+            self.cancel_job_btn.setEnabled(False)
             self.statusBar().showMessage(t("engine.job_cancelling"))
             if not invalidate_signals and not self.service.is_job_running():
                 # Job was still queued (never entered _run_job), so job_cancelled won't fire
                 self.job_bar.setVisible(False)
+                self.cancel_job_btn.setEnabled(True)
+                self.cancel_job_btn.setVisible(False)
+                self.analyze_btn.setVisible(True)
                 self._refresh_position(animate=False)
 
     def _on_job_position(self, job_id: int, ply: int, a: PositionAnalysis) -> None:
@@ -1525,11 +1688,9 @@ class MainWindow(QMainWindow):
             return
         self.job_bar.setRange(0, p.total)
         self.job_bar.setValue(p.done)
-        elapsed = format_duration(p.elapsed_s)
         eta = format_duration(p.eta_s)
-        self.job_info.setText(
-            t("engine.job_progress_fmt", done=p.done, total=p.total, elapsed=elapsed, eta=eta)
-        )
+        self.job_bar.setFormat(self._format_job_bar_text(p.done, p.total, eta))
+        self.job_info.setVisible(False)
 
     def _on_job_finished(self, job_id: int, res: GameAnalysis) -> None:
         if job_id != self._job_id:
@@ -1537,10 +1698,14 @@ class MainWindow(QMainWindow):
         self.game_analysis = res
         self._pos_analyses.update(res.positions)
         self.analyze_btn.setText(t("engine.analyze_game"))
+        self.analyze_btn.setVisible(True)
+        self.cancel_job_btn.setEnabled(True)
+        self.cancel_job_btn.setVisible(False)
         self.job_bar.setValue(self.job_bar.maximum())
         self.job_bar.setVisible(False)
         self._job_info_kind = "done"
         self._update_job_info()
+        self.job_info.setVisible(True)
         self.statusBar().showMessage(t("engine.job_done_status"))
         self._build_review()
         try:
@@ -1692,9 +1857,13 @@ class MainWindow(QMainWindow):
         self.game_analysis = res
         self._pos_analyses.update(res.positions)
         self.analyze_btn.setText(t("engine.analyze_game"))
+        self.analyze_btn.setVisible(True)
+        self.cancel_job_btn.setEnabled(True)
+        self.cancel_job_btn.setVisible(False)
         self.job_bar.setVisible(False)
         self._job_info_kind = "cancelled"
         self._update_job_info()
+        self.job_info.setVisible(True)
         self.statusBar().showMessage(t("engine.job_cancelled_status"))
         self._refresh_position(animate=False)
 
@@ -1702,9 +1871,13 @@ class MainWindow(QMainWindow):
         if job_id != self._job_id:
             return
         self.analyze_btn.setText(t("engine.analyze_game"))
+        self.analyze_btn.setVisible(True)
+        self.cancel_job_btn.setEnabled(True)
+        self.cancel_job_btn.setVisible(False)
         self.job_bar.setVisible(False)
         self._job_info_kind = "failed"
         self._update_job_info()
+        self.job_info.setVisible(True)
         self._show_engine_error(msg)
         self.statusBar().showMessage(t("engine.job_failed_status"))
 
