@@ -2,7 +2,7 @@
 
 **Um aplicativo desktop gratuito, leve e offline para revisar suas partidas de xadrez com Stockfish 19.**
 
-> 🇺🇸 **[Read in English (README.md)](README.md)**  ·  📋 **[Histórico de versões / Changelog (v1.0.0 → v2.3.0)](CHANGELOG.md)**
+> 🇺🇸 **[Read in English (README.md)](README.md)**  ·  📋 **[Histórico de versões / Changelog (v1.0.0 → v2.4.2)](CHANGELOG.md)**
 
 > **Licença Open-Source (GPLv3):** O Foxy Chess Analyzer é **software livre e de código aberto** sob a **[GNU General Public License v3.0 (GPLv3)](LICENSE)**, garantindo total compatibilidade de licença com o Stockfish e o `python-chess`. Créditos e avisos de terceiros estão em [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
@@ -22,6 +22,7 @@ Acreditamos que estudar suas próprias partidas de xadrez deve ser **gratuito, r
 - **6 Idiomas Integrados:** **English** (padrão na primeira abertura), **Português**, **Español**, **Русский**, **简体中文** e **العربية** (com suporte completo a layout da direita para a esquerda / RTL). Troque de idioma quando quiser direto no app.
 - **5 Conjuntos de Peças e 5 Temas de Tabuleiro:** Personalize o visual no seletor **Tabuleiro e Peças** com prévia ao vivo — 5 conjuntos de peças (**Classic cburnett**, **Neo Tournament**, **Carved Wood**, **Minimalist Modern**, **Editorial Ink**) e 5 temas de cores (**Classic Wood**, **Tournament Green**, **Ocean Slate**, **Walnut Dark**, **Obsidian Night**).
 - **Raposinha Coach + Tentativa às Cegas (100% Offline):** Mascote raposinha com 4 expressões (*feliz, tranquila, pensativa, surpresa*) explicando cada lance de forma concreta (mostrando inclusive a refutação do adversário) nos 6 idiomas — com **tentativa às cegas** que oculta o melhor lance, a seta verde e o motor até você tentar ou clicar em **Revelar solução**.
+- **Foxy Game Rating V2 (100% Offline):** Estimativas estatísticas independentes de rating por partida com intervalos de incerteza calibrados para Brancas e Pretas em `bullet`, `blitz`, `rapid` e `classical` — alimentadas por um modelo compacto em Python puro (Hybrid Poly-Ridge + GBDT raso, 41 variáveis individuais calibradas em 1.280 partidas com Stockfish 19), compatível automaticamente com partidas já salvas no SQLite.
 - **10 Badges Vetoriais Redesenhados:** Novos ícones circulares SVG de alto contraste para Brilhante (`!!`), Ótimo (`!`), Melhor (`★`), Excelente, Bom, Livro, Imprecisão (`?!`), Erro (`?`), Perdido (`×`) e Erro grave (`??`), nítidos em qualquer tamanho.
 - **Pacotes de Sons de Madeira (Novo Limpo vs. Clássico Antigo):** Novos sons de madeira limpos sem chiado preservando o pacote antigo intacto — alternáveis em Configurações (incluindo seletor independente de **Som de captura: Novo vs. Antigo**, volume, mudo e botões de teste).
 - **Árvore de Variantes Multinível Persistida e PGN Completo:** Explore variantes irmãs ilimitadas e subvariantes aninhadas diretamente no tabuleiro, promova ou exclua ramos pelo menu de contexto sem alterar a linha principal nem o cache do Game Review, com salvamento automático no SQLite e exportação/reimportação completa em PGN `( ... )` (`Ctrl+S`).

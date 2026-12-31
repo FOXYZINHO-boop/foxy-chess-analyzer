@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.4.2] - 2026-12-31
+
+### Changed
+- **Foxy Game Rating V2 (Hybrid Poly-Ridge + Shallow GBDT):** Upgraded the offline rating estimator from the 7-feature linear Ridge model (V1) to a compact (~32.6 KB) pure-Python **Hybrid Poly-Ridge + Shallow GBDT** model (`schema_version: 2`) using **41 single-side features** (error severity percentiles and blunder tiers, opening/middlegame/endgame phase performance and ECO book depth, move consistency, and MultiPV critical/competitive position accuracy), calibrated on the 1,280-game Stockfish 19 dataset (`depth=14`, `multipv=3`, zero player/game leakage).
+  - **Unseen-Player Accuracy (`N=640` sides, 428 unseen players):** Overall MAE improved from `337.1 → 282.3` (`−54.8 Elo`), RMSE `401.4 → 343.6` (`−57.8 Elo`), Pearson `r` `0.461 → 0.651`, `R²` `0.212 → 0.422` (2×), and empirical coverage `71.6% → 77.2%` with narrower uncertainty intervals (`±449.5 → ±419.0`), while cutting tail bias by `−118 Elo` (`<1200`) and `−126 Elo` (`>=1800`).
+  - Stays 100% offline and pure Python with zero new runtime dependencies, and remains fully compatible with existing SQLite cached games.
+
+### Fixed
+- **Piece-Drag Frame Rate Optimization:** Added a DPR-aware static board backing cache, dirty-rect partial repaints during piece drags and animations (~18–22× faster steady drag frames on high-polling-rate mice), legal-target caching, and skipped redundant synchronous SQLite writes and full move-tree rebuilds when replaying an existing move.
+- **Board Interaction & Drag Stability:** Right-click, `Escape`, window focus loss, and position changes now cleanly cancel an active piece drag (preventing stuck floating pieces); deduplicated promotion target dots and fixed en-passant capture rings.
+- **Analysis & Engine Stability:** Fixed full-game analysis cancellation dropping `job_cancelled` (which could leave the progress bar visible) and prevented silent drops when Stockfish fails to start; fixed a thread-safety race in `StockfishEngine` `Threads`/`Hash` option updates; prevented duplicate `EvalGraph` drag signals; cleared stale Blind Retry state on UI refreshes; and stopped lingering debounce/animation timers on dialog close.
+
+---
+
 ## [2.4.1] - 2026-12-31
 
 ### Added
@@ -84,6 +98,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+[2.4.2]: https://github.com/FOXYZINHO-boop/foxy-chess-analyzer/releases/tag/v2.4.2
 [2.3.0]: https://github.com/FOXYZINHO-boop/foxy-chess-analyzer/releases/tag/v2.3.0
 [2.2.0]: https://github.com/FOXYZINHO-boop/foxy-chess-analyzer/releases/tag/v2.2.0
 [2.0.0]: https://github.com/FOXYZINHO-boop/foxy-chess-analyzer/releases/tag/v2.0.0

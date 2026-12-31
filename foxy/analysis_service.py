@@ -103,10 +103,16 @@ class AnalysisService(QObject):
             self._cv.notify()
             return self._job_id
 
-    def cancel_job(self) -> int:
-        """Cancel any pending/running full-game job and return a bumped job_id to invalidate stale signals."""
+    def cancel_job(self, *, bump_id: bool = True) -> int:
+        """Cancel any pending/running full-game job.
+
+        When ``bump_id`` is True (default), also increments ``_job_id`` to drop queued
+        signals from a previous game/engine. Pass ``bump_id=False`` when cancelling an
+        in-flight job on the same game so ``job_cancelled`` can still be delivered.
+        """
         with self._cv:
-            self._job_id += 1
+            if bump_id:
+                self._job_id += 1
             self._pending_job = None
             if self._active_job is not None:
                 self._active_job.cancel()
@@ -177,15 +183,22 @@ class AnalysisService(QObject):
                     job_req, self._pending_job = self._pending_job, None
                     eng = self.engine
                     if eng is None:
-                        continue
-                    job = AnalysisJob(eng, job_req.boards, job_req.depth, job_req.multipv, job_req.time_limit)
-                    self._active_job = job
-                    req = None
+                        job = None
+                        req = None
+                    else:
+                        job = AnalysisJob(eng, job_req.boards, job_req.depth, job_req.multipv, job_req.time_limit)
+                        self._active_job = job
+                        req = None
                 else:
                     req, self._pending = self._pending, None
                     self._cancel.clear()
                     job_req, job = None, None
                     eng = self.engine
+
+            if job_req is not None and job is None:
+                if not self._quit:
+                    self.job_failed.emit(job_req.job_id, "No engine configured")
+                continue
 
             if job is not None and job_req is not None:
                 self._run_job(job_req.job_id, job)

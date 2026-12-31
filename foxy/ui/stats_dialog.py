@@ -277,6 +277,16 @@ class StatsDialog(QDialog):
     def _schedule_refresh(self) -> None:
         self._filter_timer.start()
 
+    def done(self, result: int) -> None:
+        if self._filter_timer.isActive():
+            self._filter_timer.stop()
+        super().done(result)
+
+    def closeEvent(self, e) -> None:
+        if self._filter_timer.isActive():
+            self._filter_timer.stop()
+        super().closeEvent(e)
+
     def _refresh(self) -> None:
         if self._filter_timer.isActive():
             self._filter_timer.stop()

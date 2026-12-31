@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import ast
+import copy
 import io
 import json
+import math
 import os
 import shutil
 import string
@@ -359,18 +361,24 @@ def test_valid_white_black_estimates_interval_monotonicity_and_calibration_parit
     assert w_clean.rating > w_blunder.rating
     assert b_clean.rating > b_blunder.rating
 
-    # 1:1 parity with scripts/rating_calibration.py (features + predictions across all 4 TCs)
+    # 1:1 parity with scripts/rating_calibration.py (all 41 V2 features + predictions across all 4 TCs)
+    assert gr.FEATURE_NAMES == rc.FEATURE_NAMES == gr.V1_FEATURE_NAMES
+    assert gr.V2_FEATURE_NAMES == rc.V2_FEATURE_NAMES
+    assert len(gr.V2_FEATURE_NAMES) == 41
+
     rt_feats = gr.extract_side_rating_features(model.boards, model.moves, analyses)
     cal_feats = rc.extract_side_features(model.boards, model.moves, analyses)
     loaded_model = gr.default_rating_model()
     assert loaded_model is not None
+    assert loaded_model["schema_version"] == 2
+    assert loaded_model["model_type"] == "hybrid_ridge_gbdt"
 
     for color in (chess.WHITE, chess.BLACK):
         rf = rt_feats[color]
         cf = cal_feats[color]
         assert rf is not None and cf is not None
         assert rf.informative_moves == cf.informative_moves
-        for fname in gr.FEATURE_NAMES:
+        for fname in gr.V2_FEATURE_NAMES:
             assert getattr(rf, fname) == pytest.approx(getattr(cf, fname), abs=1e-12)
 
         for tc in ("bullet", "blitz", "rapid", "classical"):
@@ -700,12 +708,13 @@ def test_pyinstaller_meipass_and_app_root_model_loading(tmp_path, monkeypatch):
     real_model_path = REPO_ROOT / "assets" / "rating_model.json"
     assert real_model_path.is_file()
     base_data = json.loads(real_model_path.read_text(encoding="utf-8"))
+    assert base_data.get("schema_version") == 2
 
-    # 1. Monkeypatch sys._MEIPASS to a temp bundle containing assets/rating_model.json
+    # 1. Monkeypatch sys._MEIPASS to a temp bundle containing V2 assets/rating_model.json
     meipass_dir = tmp_path / "frozen_meipass"
     (meipass_dir / "assets").mkdir(parents=True)
-    custom_meipass = dict(base_data)
-    custom_meipass["intercept"] = 1888.5
+    custom_meipass = copy.deepcopy(base_data)
+    custom_meipass["linear"]["intercept"] = 1888.5
     (meipass_dir / "assets" / "rating_model.json").write_text(
         json.dumps(custom_meipass), encoding="utf-8"
     )
@@ -715,13 +724,13 @@ def test_pyinstaller_meipass_and_app_root_model_loading(tmp_path, monkeypatch):
     assert gr.rating_model_path() == meipass_dir / "assets" / "rating_model.json"
     loaded_meipass = gr.default_rating_model()
     assert loaded_meipass is not None
-    assert loaded_meipass["intercept"] == pytest.approx(1888.5)
+    assert loaded_meipass["linear"]["intercept"] == pytest.approx(1888.5)
 
-    # 2. Monkeypatch app_root() directly to a different temp dir
+    # 2. Monkeypatch app_root() directly to a different temp dir with V2 mutation
     alt_dir = tmp_path / "alt_app_root"
     (alt_dir / "assets").mkdir(parents=True)
-    custom_alt = dict(base_data)
-    custom_alt["intercept"] = 1444.25
+    custom_alt = copy.deepcopy(base_data)
+    custom_alt["linear"]["intercept"] = 1444.25
     (alt_dir / "assets" / "rating_model.json").write_text(
         json.dumps(custom_alt), encoding="utf-8"
     )
@@ -731,15 +740,224 @@ def test_pyinstaller_meipass_and_app_root_model_loading(tmp_path, monkeypatch):
     assert gr.rating_model_path() == alt_dir / "assets" / "rating_model.json"
     loaded_alt = gr.default_rating_model()
     assert loaded_alt is not None
-    assert loaded_alt["intercept"] == pytest.approx(1444.25)
+    assert loaded_alt["linear"]["intercept"] == pytest.approx(1444.25)
+
+    # 3. Cache invalidation & backwards-compatible V1 model loading via app_root()
+    v1_payload = {
+        "schema_version": 1,
+        "min_informative_moves": 10,
+        "feature_names": list(gr.V1_FEATURE_NAMES),
+        "scaler": {
+            "mean": {k: 0.0 for k in gr.V1_FEATURE_NAMES},
+            "std": {k: 1.0 for k in gr.V1_FEATURE_NAMES},
+        },
+        "intercept": 1612.75,
+        "weights": {k: (-100.0 if "loss" in k else 20.0) for k in gr.V1_FEATURE_NAMES},
+        "time_control_offsets": {tc: 0.0 for tc in gr.SUPPORTED_TIME_CONTROLS},
+        "uncertainty": {
+            "target_coverage": 0.80,
+            "n_ref": 25.0,
+            "quantile_factor": 1.28,
+            "global_scale": 150.0,
+            "time_control_scales": {tc: 150.0 for tc in gr.SUPPORTED_TIME_CONTROLS},
+            "min_half_width": 60,
+            "max_half_width": 450,
+        },
+    }
+    (alt_dir / "assets" / "rating_model.json").write_text(
+        json.dumps(v1_payload), encoding="utf-8"
+    )
+    gr.clear_rating_model_cache()
+    loaded_v1 = gr.default_rating_model()
+    assert loaded_v1 is not None
+    assert loaded_v1["schema_version"] == 1
+    assert loaded_v1["intercept"] == pytest.approx(1612.75)
+
+
+def test_v2_real_artifact_monotonicity_uncertainty_and_corrupt_rejection(tmp_path):
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from scripts import rating_calibration as rc
+
+    real_path = REPO_ROOT / "assets" / "rating_model.json"
+    v2_model = load_rating_model(real_path)
+    assert v2_model is not None
+    assert v2_model["schema_version"] == 2
+    assert v2_model["model_type"] == "hybrid_ridge_gbdt"
+
+    game = _parse_game(LONG_GAME_MOVES, time_control="600+0", event="Rated Rapid game")
+    gm = GameModel(game)
+    clean_an = _make_exact_loss_analyses(
+        gm.boards, gm.moves, white_losses_cp=[0, 0, 5, 0, 0], black_losses_cp=[0, 5, 0, 5, 0]
+    )
+    blunder_an = _make_exact_loss_analyses(
+        gm.boards,
+        gm.moves,
+        white_losses_cp=[220, 180, 250, 160, 210],
+        black_losses_cp=[200, 240, 190, 220, 210],
+    )
+
+    clean_feats = gr.extract_side_rating_features(gm.boards, gm.moves, clean_an)
+    blunder_feats = gr.extract_side_rating_features(gm.boards, gm.moves, blunder_an)
+    w_clean_f = clean_feats[chess.WHITE]
+    w_blunder_f = blunder_feats[chess.WHITE]
+    assert w_clean_f is not None and w_blunder_f is not None
+
+    # Clean > Blunder across all 4 TCs, valid bounds, and half_width non-increasing with moves
+    for tc in ("bullet", "blitz", "rapid", "classical"):
+        e_clean = gr.estimate_from_features(w_clean_f, tc, v2_model)
+        e_blunder = gr.estimate_from_features(w_blunder_f, tc, v2_model)
+        assert e_clean is not None and e_blunder is not None
+        assert e_clean.lower < e_clean.rating < e_clean.upper
+        assert e_blunder.lower < e_blunder.rating < e_blunder.upper
+        assert e_clean.rating > e_blunder.rating
+
+        short_dict = dict(w_clean_f.to_dict())
+        short_dict["informative_moves"] = 10
+        short_dict["log_informative_moves"] = math.log1p(10)
+        long_dict = dict(w_clean_f.to_dict())
+        long_dict["informative_moves"] = 70
+        long_dict["log_informative_moves"] = math.log1p(70)
+        e_short = gr.estimate_from_features(short_dict, tc, v2_model)
+        e_long = gr.estimate_from_features(long_dict, tc, v2_model)
+        assert e_short is not None and e_long is not None
+        assert e_short.half_width >= e_long.half_width
+
+    # V2 corrupt JSON rejection: gr.load_rating_model -> None, rc.load_rating_model -> ValueError
+    corrupt_v2_cases = []
+
+    bad_sv = copy.deepcopy(v2_model)
+    bad_sv["schema_version"] = 3
+    corrupt_v2_cases.append(("bad_schema_version", bad_sv))
+
+    bad_mtype = copy.deepcopy(v2_model)
+    bad_mtype["model_type"] = "unsupported_v99"
+    corrupt_v2_cases.append(("bad_model_type", bad_mtype))
+
+    no_gbdt = copy.deepcopy(v2_model)
+    del no_gbdt["gbdt"]
+    corrupt_v2_cases.append(("missing_gbdt", no_gbdt))
+
+    no_linear = copy.deepcopy(v2_model)
+    del no_linear["linear"]
+    corrupt_v2_cases.append(("missing_linear", no_linear))
+
+    bad_wlin = copy.deepcopy(v2_model)
+    bad_wlin["w_linear"] = float("nan")
+    corrupt_v2_cases.append(("nan_w_linear", bad_wlin))
+
+    bad_wgbdt = copy.deepcopy(v2_model)
+    bad_wgbdt["w_gbdt"] = "not_a_float"
+    corrupt_v2_cases.append(("invalid_w_gbdt", bad_wgbdt))
+
+    bad_feat_idx = copy.deepcopy(v2_model)
+    bad_feat_idx["gbdt"]["trees"][0]["f"][0] = 999
+    corrupt_v2_cases.append(("oob_tree_feat_idx", bad_feat_idx))
+
+    bad_child_idx = copy.deepcopy(v2_model)
+    bad_child_idx["gbdt"]["trees"][0]["l"][0] = 999
+    corrupt_v2_cases.append(("oob_tree_child_idx", bad_child_idx))
+
+    cycle_tree = copy.deepcopy(v2_model)
+    cycle_tree["gbdt"]["trees"][0]["l"][0] = 0
+    corrupt_v2_cases.append(("cycle_in_tree", cycle_tree))
+
+    nan_thresh = copy.deepcopy(v2_model)
+    nan_thresh["gbdt"]["trees"][0]["t"][0] = float("nan")
+    corrupt_v2_cases.append(("nan_tree_threshold", nan_thresh))
+
+    zero_std = copy.deepcopy(v2_model)
+    zero_std["linear"]["scaler"]["std"]["mean_loss"] = 0.0
+    corrupt_v2_cases.append(("zero_linear_std", zero_std))
+
+    bad_min_moves = copy.deepcopy(v2_model)
+    bad_min_moves["min_informative_moves"] = 0
+    corrupt_v2_cases.append(("zero_min_moves", bad_min_moves))
+
+    for label, payload in corrupt_v2_cases:
+        p = tmp_path / f"corrupt_v2_{label}.json"
+        p.write_text(json.dumps(payload), encoding="utf-8")
+        assert gr.load_rating_model(p) is None, f"Expected None for corrupt V2 case: {label}"
+        with pytest.raises(ValueError):
+            rc.load_rating_model(p)
+
+
+def test_v1_backwards_compatibility_runtime_and_calibration(tmp_path):
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from scripts import rating_calibration as rc
+
+    v1_dict = {
+        "schema_version": 1,
+        "disclaimer": rc.DEFAULT_DISCLAIMER,
+        "min_informative_moves": 10,
+        "reference_time_control": "blitz",
+        "supported_time_controls": list(gr.SUPPORTED_TIME_CONTROLS),
+        "feature_names": list(gr.V1_FEATURE_NAMES),
+        "scaler": {
+            "mean": {k: 0.05 for k in gr.V1_FEATURE_NAMES},
+            "std": {k: 0.05 for k in gr.V1_FEATURE_NAMES},
+        },
+        "intercept": 1500.0,
+        "weights": {
+            "mean_loss": -180.0,
+            "log_mean_loss": -80.0,
+            "difficulty_weighted_loss": -90.0,
+            "mean_difficulty": 20.0,
+            "severe_error_rate": -60.0,
+            "blunder_rate": -70.0,
+            "exact_best_rate": 110.0,
+        },
+        "time_control_offsets": {
+            "bullet": -50.0,
+            "blitz": 0.0,
+            "rapid": 60.0,
+            "classical": 120.0,
+        },
+        "rating_bounds": {"min": 100, "max": 3500},
+        "uncertainty": {
+            "target_coverage": 0.80,
+            "n_ref": 25.0,
+            "quantile_factor": 1.28,
+            "global_scale": 140.0,
+            "time_control_scales": {
+                "bullet": 160.0,
+                "blitz": 140.0,
+                "rapid": 120.0,
+                "classical": 100.0,
+            },
+            "min_half_width": 60,
+            "max_half_width": 450,
+        },
+    }
+    p = tmp_path / "v1_compat.json"
+    p.write_text(json.dumps(v1_dict), encoding="utf-8")
+
+    rt_m = gr.load_rating_model(p)
+    cal_m = rc.load_rating_model(p)
+    assert rt_m is not None
+
+    # Positional 8-arg constructor works untouched
+    feat = gr.PlayerGameFeatures(0.02, math.log1p(2.0), 0.022, 0.07, 0.04, 0.0, 0.62, 24)
+    for tc in gr.SUPPORTED_TIME_CONTROLS:
+        e_rt = gr.estimate_from_features(feat, tc, rt_m)
+        e_cal = rc.estimate_game_rating(feat, tc, cal_m)
+        assert e_rt is not None and e_cal is not None
+        assert e_rt.rating == e_cal["rating"]
+        assert e_rt.lower == e_cal["lower"]
+        assert e_rt.upper == e_cal["upper"]
+        assert e_rt.half_width == e_cal["half_width"]
+        assert e_rt.lower < e_rt.rating < e_rt.upper
 
 
 # ---------------------------------------------------------------------------
-# 5. Qt-free & heavy-ML-free AST purity check on foxy/review/game_rating.py
+# 5. Qt-free & heavy-ML-free AST purity check on game_rating.py & rating_calibration.py
 # ---------------------------------------------------------------------------
 def test_game_rating_module_ast_purity():
-    path = REPO_ROOT / "foxy" / "review" / "game_rating.py"
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    paths = (
+        REPO_ROOT / "foxy" / "review" / "game_rating.py",
+        REPO_ROOT / "scripts" / "rating_calibration.py",
+    )
     forbidden_prefixes = (
         "PySide",
         "PyQt",
@@ -754,24 +972,26 @@ def test_game_rating_module_ast_purity():
         "lightgbm",
     )
 
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
+    for path in paths:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    for bad in forbidden_prefixes:
+                        assert not alias.name.startswith(bad) and bad not in alias.name, (
+                            f"Forbidden import in {path.name}: {alias.name}"
+                        )
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
                 for bad in forbidden_prefixes:
-                    assert not alias.name.startswith(bad) and bad not in alias.name, (
-                        f"Forbidden import in game_rating.py: {alias.name}"
+                    assert not mod.startswith(bad) and bad not in mod, (
+                        f"Forbidden from-import in {path.name}: {mod}"
                     )
-        elif isinstance(node, ast.ImportFrom):
-            mod = node.module or ""
-            for bad in forbidden_prefixes:
-                assert not mod.startswith(bad) and bad not in mod, (
-                    f"Forbidden from-import in game_rating.py: {mod}"
-                )
-            for alias in node.names:
-                for bad in forbidden_prefixes:
-                    assert not alias.name.startswith(bad) and bad not in alias.name, (
-                        f"Forbidden imported symbol in game_rating.py: {alias.name}"
-                    )
+                for alias in node.names:
+                    for bad in forbidden_prefixes:
+                        assert not alias.name.startswith(bad) and bad not in alias.name, (
+                            f"Forbidden imported symbol in {path.name}: {alias.name}"
+                        )
 
 
 # ---------------------------------------------------------------------------

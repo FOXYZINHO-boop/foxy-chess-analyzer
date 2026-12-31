@@ -2,7 +2,7 @@
 
 **A free, lightweight, offline desktop chess game reviewer powered by Stockfish 19.**
 
-> 🇧🇷 **[Leia este guia em Português (README.pt-BR.md)](README.pt-BR.md)**  ·  📋 **[Changelog (v1.0.0 → v2.3.0)](CHANGELOG.md)**
+> 🇧🇷 **[Leia este guia em Português (README.pt-BR.md)](README.pt-BR.md)**  ·  📋 **[Changelog (v1.0.0 → v2.4.2)](CHANGELOG.md)**
 
 > **Open-Source License (GPLv3):** Foxy Chess Analyzer is **free and open-source software** licensed under the **[GNU General Public License v3.0 (GPLv3)](LICENSE)**, ensuring full license compatibility with Stockfish and `python-chess`. Third-party credits and notices are listed in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
@@ -22,6 +22,7 @@ Studying your own chess games should be **free, fast, and unlimited**. Foxy Ches
 - **6 Languages Built-In:** **English** (default on first launch), **Português**, **Español**, **Русский**, **简体中文**, and **العربية** (with full right-to-left / RTL layout support). Switch languages anytime right from the app.
 - **5 Chess Piece Sets & 5 Board Color Themes:** Choose your favorite look in the live **Board & Pieces** preview selector — 5 piece sets (**Classic cburnett**, **Neo Tournament**, **Carved Wood**, **Minimalist Modern**, **Editorial Ink**) and 5 board color themes (**Classic Wood**, **Tournament Green**, **Ocean Slate**, **Walnut Dark**, **Obsidian Night**).
 - **Foxy Coach + Blind Retry (100% Offline):** Cute minimalist fox mascot with 4 mood expressions (*happy, calm, thinking, surprised*) presenting natural, concrete explanations (including the opponent's punishing reply) in all 6 languages — with **blind retry** hiding the best move, green arrow, and engine PV on mistakes until you try to find it yourself or click **Reveal solution**.
+- **Foxy Game Rating V2 (100% Offline):** Independent per-side statistical game rating estimates with calibrated uncertainty intervals for White and Black across `bullet`, `blitz`, `rapid`, and `classical` — powered by a compact pure-Python Hybrid Poly-Ridge + Shallow GBDT model (41 single-side features calibrated on 1,280 Stockfish 19 games), automatically working on previously cached SQLite games.
 - **Redesigned Pure-Vector Move Badges (10 Classes):** Crisp circular SVG icons for Brilliant (`!!`), Great (`!`), Best (`★`), Excellent, Good, Book, Inaccuracy (`?!`), Mistake (`?`), Miss (`×`), and Blunder (`??`), optimized for both small move-tree badges and larger review pills.
 - **Clean & Classic Wooden Sound Packs:** Studio-clean wooden chess sound effects (move, capture, castling, check, promotion, game end) alongside the preserved Classic Wood pack — switchable in Settings (including an independent **Capture sound: New vs. Old** override, volume slider, mute, and live test buttons).
 - **Multi-Level Persisted Variation Trees & PGN Round-Trip:** Explore unlimited sibling variations and nested subvariations directly on the board, promote or delete branches from the move tree context menu without altering the main line or cached Game Review, persist trees automatically in SQLite, and export/re-import full nested PGN `( ... )` variations (`Ctrl+S`).

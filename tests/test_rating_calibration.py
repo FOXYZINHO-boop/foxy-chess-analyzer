@@ -134,7 +134,20 @@ def _make_synthetic_dataset(seed: int = 123, n_players: int = 120) -> list[rc.Ra
 # ---------------------------------------------------------------------------
 
 def test_pipeline_scripts_are_qt_free_and_avoid_heavy_ml_deps():
-    forbidden = {"PySide6", "PySide2", "PyQt5", "PyQt6", "sklearn", "torch", "scipy", "numpy", "pandas"}
+    forbidden = {
+        "PySide6",
+        "PySide2",
+        "PyQt5",
+        "PyQt6",
+        "sklearn",
+        "scikit",
+        "torch",
+        "scipy",
+        "numpy",
+        "pandas",
+        "xgboost",
+        "lightgbm",
+    }
     for script_name in ("rating_calibration.py", "calibrate_game_rating.py"):
         path = SCRIPTS_DIR / script_name
         assert path.is_file(), f"Missing {path}"
@@ -716,6 +729,73 @@ def test_save_and_load_rating_model_roundtrip_and_disclaimer(tmp_path: Path):
 # 7. Real calibrated artifact verification (assets/rating_model.json)
 # ---------------------------------------------------------------------------
 
+def _make_v2_feature_sample(
+    *,
+    mean_loss: float,
+    informative_moves: int = 28,
+    blunder_rate: float = 0.0,
+    severe_error_rate: float = 0.02,
+    exact_best_rate: float = 0.65,
+    mean_difficulty: float = 0.06,
+    book_depth_norm: float = 0.25,
+) -> rc.PlayerGameFeatures:
+    """Build a self-consistent 41-feature V2 PlayerGameFeatures sample for artifact tests."""
+    log_ml = math.log1p(mean_loss * 100.0)
+    median_loss = mean_loss * 0.35
+    p25_loss = mean_loss * 0.05
+    p75_loss = mean_loss * 1.15
+    p90_loss = min(0.95, mean_loss * 2.4)
+    diff_w = mean_loss * 1.05
+    inacc = min(1.0, max(severe_error_rate, mean_loss * 3.5))
+    catastrophic = min(blunder_rate, blunder_rate * 0.4)
+    near_best = min(1.0, max(exact_best_rate, exact_best_rate + 0.18))
+    good_rate = max(0.0, 1.0 - inacc)
+    return rc.PlayerGameFeatures(
+        mean_loss=mean_loss,
+        log_mean_loss=log_ml,
+        difficulty_weighted_loss=diff_w,
+        mean_difficulty=mean_difficulty,
+        severe_error_rate=severe_error_rate,
+        blunder_rate=blunder_rate,
+        exact_best_rate=exact_best_rate,
+        informative_moves=informative_moves,
+        median_loss=median_loss,
+        log_median_loss=math.log1p(median_loss * 100.0),
+        p25_loss=p25_loss,
+        p75_loss=p75_loss,
+        p90_loss=p90_loss,
+        log_p90_loss=math.log1p(p90_loss * 100.0),
+        top3_mean_loss=min(0.95, mean_loss * 4.0),
+        max_loss=min(0.98, mean_loss * 5.0),
+        inaccuracy_rate=inacc,
+        catastrophic_rate=catastrophic,
+        near_best_rate=near_best,
+        log_diff_weighted_loss=math.log1p(diff_w * 100.0),
+        opening_mean_loss=mean_loss * 0.9,
+        middlegame_mean_loss=mean_loss * 1.1,
+        endgame_mean_loss=mean_loss * 0.85,
+        endgame_blunder_rate=blunder_rate * 0.8,
+        has_endgame=1.0,
+        endgame_move_share=0.25,
+        book_depth_norm=book_depth_norm,
+        loss_std=mean_loss * 1.5,
+        loss_iqr=max(0.0, p75_loss - p25_loss),
+        good_move_rate=good_rate,
+        eval_volatility=max(0.015, mean_loss * 1.1),
+        log_informative_moves=math.log1p(informative_moves),
+        critical_mean_loss=mean_loss * 1.6,
+        critical_exact_rate=exact_best_rate,
+        critical_blunder_rate=min(1.0, blunder_rate * 1.5),
+        critical_move_rate=0.20,
+        sharp_mean_loss=mean_loss * 1.8,
+        sharp_move_rate=0.09,
+        competitive_mean_loss=mean_loss * 1.2,
+        competitive_move_share=0.55,
+        winning_pos_loss=mean_loss * 1.1,
+        losing_pos_loss=mean_loss * 0.7,
+    )
+
+
 def test_calibrated_rating_model_artifact():
     artifact_path = REPO_ROOT / "assets" / "rating_model.json"
     assert artifact_path.is_file(), f"Calibrated artifact missing: {artifact_path}"
@@ -727,19 +807,33 @@ def test_calibrated_rating_model_artifact():
     assert "foxy" in disclaimer
     assert "not" in disclaimer and "chess.com" in disclaimer
 
-    # Valid schema, scaler, weights, and TC offsets
-    assert model["feature_names"] == list(rc.FEATURE_NAMES)
+    # Schema V2 hybrid_ridge_gbdt structure
+    assert model["schema_version"] == 2
+    assert model["model_type"] == "hybrid_ridge_gbdt"
+    assert model["feature_names"] == list(rc.V2_FEATURE_NAMES)
+    assert len(model["feature_names"]) == 41
     assert int(model["min_informative_moves"]) >= 1
-    assert math.isfinite(float(model["intercept"]))
+    assert math.isfinite(float(model["w_linear"]))
+    assert math.isfinite(float(model["w_gbdt"]))
 
-    for feat_name in rc.FEATURE_NAMES:
-        assert math.isfinite(float(model["weights"][feat_name]))
-        assert math.isfinite(float(model["scaler"]["mean"][feat_name]))
-        assert float(model["scaler"]["std"][feat_name]) > 0.0
-
+    # Linear component validation
+    lin = model["linear"]
+    assert lin["feature_names"] == list(rc.V2_FEATURE_NAMES)
+    assert math.isfinite(float(lin["intercept"]))
+    for feat_name in rc.V2_FEATURE_NAMES:
+        assert math.isfinite(float(lin["weights"][feat_name]))
+        assert math.isfinite(float(lin["scaler"]["mean"][feat_name]))
+        assert float(lin["scaler"]["std"][feat_name]) > 0.0
     for tc in rc.SUPPORTED_TIME_CONTROLS:
-        assert tc in model["time_control_offsets"]
-        assert math.isfinite(float(model["time_control_offsets"][tc]))
+        assert tc in lin["time_control_offsets"]
+        assert math.isfinite(float(lin["time_control_offsets"][tc]))
+
+    # GBDT component validation
+    gbdt = model["gbdt"]
+    assert len(gbdt["input_features"]) == len(rc.V2_FEATURE_NAMES) + 5
+    assert math.isfinite(float(gbdt["init_prediction"]))
+    assert float(gbdt["learning_rate"]) > 0.0
+    assert len(gbdt["trees"]) > 0
 
     # Valid uncertainty parameters
     unc = model["uncertainty"]
@@ -751,13 +845,17 @@ def test_calibrated_rating_model_artifact():
     for tc in rc.SUPPORTED_TIME_CONTROLS:
         assert float(unc["time_control_scales"][tc]) > 0.0
 
-    # Zero leakage & non-empty unseen-player held-out test metrics
+    # Training summary & zero-leakage unseen-player held-out test metrics
+    tsum = model.get("training_summary")
+    assert isinstance(tsum, dict)
+    assert tsum["observations"] > 0
+    assert tsum["unique_players"] > 0
+    assert tsum["unique_games"] > 0
+
     meta = model.get("calibration_metadata")
     assert isinstance(meta, dict), "calibration_metadata missing from calibrated artifact"
     assert meta["player_leakage_count"] == 0
     assert meta["game_leakage_count"] == 0
-    assert meta["train_unique_players"] > 0
-    assert meta["test_unique_players"] > 0
 
     test_metrics = meta["test_metrics"]
     overall = test_metrics["overall"]
@@ -768,26 +866,22 @@ def test_calibrated_rating_model_artifact():
     assert overall["coverage"] is not None and 0.0 < overall["coverage"] <= 1.0
     assert overall["mean_half_width"] is not None and overall["mean_half_width"] > 0
 
-    # End-to-end runtime check with estimate_game_rating
-    strong_game = rc.PlayerGameFeatures(
-        mean_loss=0.015,
-        log_mean_loss=math.log1p(1.5),
-        difficulty_weighted_loss=0.016,
-        mean_difficulty=0.09,
-        severe_error_rate=0.02,
+    # End-to-end runtime check with estimate_game_rating across all 4 TCs
+    strong_game = _make_v2_feature_sample(
+        mean_loss=0.014,
+        informative_moves=28,
         blunder_rate=0.0,
-        exact_best_rate=0.65,
-        informative_moves=25,
+        severe_error_rate=0.02,
+        exact_best_rate=0.66,
+        book_depth_norm=0.35,
     )
-    weak_game = rc.PlayerGameFeatures(
-        mean_loss=0.14,
-        log_mean_loss=math.log1p(14.0),
-        difficulty_weighted_loss=0.15,
-        mean_difficulty=0.09,
-        severe_error_rate=0.40,
-        blunder_rate=0.20,
-        exact_best_rate=0.20,
-        informative_moves=25,
+    weak_game = _make_v2_feature_sample(
+        mean_loss=0.115,
+        informative_moves=28,
+        blunder_rate=0.22,
+        severe_error_rate=0.38,
+        exact_best_rate=0.22,
+        book_depth_norm=0.08,
     )
 
     for tc in rc.SUPPORTED_TIME_CONTROLS:
@@ -800,25 +894,19 @@ def test_calibrated_rating_model_artifact():
         assert est_s["rating"] > est_w["rating"]
 
     # Shorter game gives wider (or equal if clamped) uncertainty interval
-    short_ok = rc.PlayerGameFeatures(
-        mean_loss=0.05,
-        log_mean_loss=math.log1p(5.0),
-        difficulty_weighted_loss=0.05,
-        mean_difficulty=0.08,
-        severe_error_rate=0.10,
-        blunder_rate=0.03,
-        exact_best_rate=0.45,
+    short_ok = _make_v2_feature_sample(
+        mean_loss=0.045,
         informative_moves=int(model["min_informative_moves"]),
-    )
-    long_ok = rc.PlayerGameFeatures(
-        mean_loss=0.05,
-        log_mean_loss=math.log1p(5.0),
-        difficulty_weighted_loss=0.05,
-        mean_difficulty=0.08,
+        blunder_rate=0.04,
         severe_error_rate=0.10,
-        blunder_rate=0.03,
         exact_best_rate=0.45,
+    )
+    long_ok = _make_v2_feature_sample(
+        mean_loss=0.045,
         informative_moves=max(60, int(model["min_informative_moves"]) * 5),
+        blunder_rate=0.04,
+        severe_error_rate=0.10,
+        exact_best_rate=0.45,
     )
     est_short = rc.estimate_game_rating(short_ok, "blitz", model)
     est_long = rc.estimate_game_rating(long_ok, "blitz", model)
@@ -826,17 +914,51 @@ def test_calibrated_rating_model_artifact():
     assert est_short["half_width"] >= est_long["half_width"]
 
     # Below min_informative_moves returns None
-    too_few = rc.PlayerGameFeatures(
+    too_few = _make_v2_feature_sample(
         mean_loss=0.03,
-        log_mean_loss=math.log1p(3.0),
-        difficulty_weighted_loss=0.03,
-        mean_difficulty=0.08,
-        severe_error_rate=0.05,
-        blunder_rate=0.0,
-        exact_best_rate=0.55,
         informative_moves=max(0, int(model["min_informative_moves"]) - 1),
     )
     assert rc.estimate_game_rating(too_few, "blitz", model) is None
+
+
+def test_v1_schema_backwards_compatibility_loading_and_estimation(tmp_path: Path):
+    """V1 schema models (with schema_version=1 or omitted) remain 100% supported."""
+    from foxy.review import game_rating as gr
+
+    dataset = _make_synthetic_dataset(seed=31, n_players=60)
+    v1_model = rc.fit_rating_model(dataset, l2_alpha=2.0, min_informative_moves=10, seed=31)
+    assert v1_model["schema_version"] == 1
+    assert v1_model["feature_names"] == list(rc.V1_FEATURE_NAMES)
+
+    # Save with explicit schema_version=1 and also without schema_version key
+    p_v1 = tmp_path / "model_v1.json"
+    rc.save_rating_model(p_v1, v1_model)
+    loaded_v1 = rc.load_rating_model(p_v1)
+    rt_v1 = gr.load_rating_model(p_v1)
+    assert rt_v1 is not None
+
+    no_sv = dict(v1_model)
+    no_sv.pop("schema_version", None)
+    p_legacy = tmp_path / "model_legacy_no_sv.json"
+    rc.save_rating_model(p_legacy, no_sv)
+    loaded_legacy = rc.load_rating_model(p_legacy)
+    rt_legacy = gr.load_rating_model(p_legacy)
+    assert rt_legacy is not None
+
+    # Positional 8-arg PlayerGameFeatures construction still works and produces identical V1 estimates
+    feat8 = rc.PlayerGameFeatures(0.03, math.log1p(3.0), 0.032, 0.08, 0.06, 0.01, 0.58, 26)
+    for tc in rc.SUPPORTED_TIME_CONTROLS:
+        e_cal_v1 = rc.estimate_game_rating(feat8, tc, loaded_v1)
+        e_cal_leg = rc.estimate_game_rating(feat8, tc, loaded_legacy)
+        e_rt_v1 = gr.estimate_from_features(feat8, tc, rt_v1)
+        e_rt_leg = gr.estimate_from_features(feat8, tc, rt_legacy)
+        assert e_cal_v1 == e_cal_leg
+        assert e_rt_v1 == e_rt_leg
+        assert e_cal_v1 is not None and e_rt_v1 is not None
+        assert e_cal_v1["rating"] == e_rt_v1.rating
+        assert e_cal_v1["lower"] == e_rt_v1.lower
+        assert e_cal_v1["upper"] == e_rt_v1.upper
+        assert e_cal_v1["half_width"] == e_rt_v1.half_width
 
 
 # ---------------------------------------------------------------------------

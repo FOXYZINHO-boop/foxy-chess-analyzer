@@ -36,24 +36,22 @@ import requests
 
 from foxy.engine import PVLine, PositionAnalysis, StockfishEngine
 from foxy.paths import find_stockfish
+from foxy.review import game_rating as _game_rating
 from foxy.review.classify import _line_win_prob
 from foxy.review.criteria import ReviewCriteria
+from foxy.review.game_rating import (
+    FEATURE_NAMES,
+    PlayerGameFeatures,
+    SUPPORTED_V2_MODEL_TYPES,
+    V1_FEATURE_NAMES,
+    V2_FEATURE_NAMES,
+)
 from foxy.review.openings import OpeningBook, default_opening_book
 
 SUPPORTED_TIME_CONTROLS: Tuple[str, ...] = ("bullet", "blitz", "rapid", "classical")
 REFERENCE_TIME_CONTROL: str = "blitz"
 NON_REF_TIME_CONTROLS: Tuple[str, ...] = tuple(
     tc for tc in SUPPORTED_TIME_CONTROLS if tc != REFERENCE_TIME_CONTROL
-)
-
-FEATURE_NAMES: Tuple[str, ...] = (
-    "mean_loss",
-    "log_mean_loss",
-    "difficulty_weighted_loss",
-    "mean_difficulty",
-    "severe_error_rate",
-    "blunder_rate",
-    "exact_best_rate",
 )
 
 N_REF: float = 25.0
@@ -116,26 +114,6 @@ class GameRecord:
     black_elo: int
     result: str
     moves_uci: Tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class PlayerGameFeatures:
-    """Aggregated per-side numeric features extracted with production parity."""
-
-    mean_loss: float
-    log_mean_loss: float
-    difficulty_weighted_loss: float
-    mean_difficulty: float
-    severe_error_rate: float
-    blunder_rate: float
-    exact_best_rate: float
-    informative_moves: int
-
-    def to_dict(self) -> Dict[str, float | int]:
-        return asdict(self)
-
-    def feature_vector(self, names: Sequence[str] = FEATURE_NAMES) -> List[float]:
-        return [float(getattr(self, name)) for name in names]
 
 
 @dataclass(frozen=True)
@@ -772,125 +750,19 @@ def extract_side_features(
     criteria: Optional[ReviewCriteria] = None,
     min_informative_moves: int = 10,
 ) -> Dict[chess.Color, Optional[PlayerGameFeatures]]:
-    """Extract per-side game rating features with exact production parity.
+    """Extract per-side game rating features (V1 + V2) with exact production parity.
 
-    Mirrors ``foxy.review.classify._classify_single`` for:
-      - ``_line_win_prob`` (using ``foxy.evalutil.bar_fraction``)
-      - ECO opening book exclusion (``last_book_ply``, ``max_book_ply``, ``book_max_wp_loss``)
-      - horizon-noise guard (``is_best_move`` and played move present in MultiPV)
-      - exclusion of forced single-legal moves
+    Delegates directly to ``foxy.review.game_rating.extract_side_rating_features``
+    so runtime and offline calibration are mathematically identical.
     """
-    if len(boards) < len(moves):
-        raise ValueError("boards must have at least len(moves) entries")
-
-    crit = criteria or ReviewCriteria()
-    book = opening_book if opening_book is not None else default_opening_book()
-    opening = book.identify(list(boards)) if book is not None else None
-    last_book_ply = opening.last_book_ply if opening is not None else 0
-
-    per_side: Dict[chess.Color, List[Tuple[float, float, float]]] = {
-        chess.WHITE: [],
-        chess.BLACK: [],
-    }
-    # Each tuple: (wp_loss, gap, difficulty_weight)
-
-    for idx, move in enumerate(moves):
-        ply = idx + 1
-        board_before = boards[idx]
-        mover = board_before.turn
-        if ply < len(boards):
-            after = boards[ply]
-        else:
-            after = board_before.copy(stack=False)
-            after.push(move)
-
-        an_before = analyses.get(idx)
-        an_after = analyses.get(ply)
-        if an_before is None or (an_before.top is None and not board_before.is_game_over()):
-            continue
-        if (an_after is None or an_after.top is None) and not after.is_game_over():
-            continue
-
-        best_line = an_before.top
-        second_line = an_before.lines[1] if len(an_before.lines) >= 2 else None
-        after_line = an_after.top if an_after else None
-
-        wp_before = _line_win_prob(best_line, mover, board_before)
-        wp_after = _line_win_prob(after_line, mover, after)
-        wp_loss_after = max(0.0, wp_before - wp_after)
-
-        best_move = best_line.best if best_line else None
-        is_best_move = (best_move == move) or after.is_checkmate()
-
-        # Exact horizon-noise guard from foxy.review.classify._classify_single
-        if is_best_move:
-            wp_loss = 0.0
-            wp_after = max(wp_after, wp_before)
-        else:
-            wp_loss = wp_loss_after
-            for ln in an_before.lines:
-                if ln.best == move:
-                    wp_pv = _line_win_prob(ln, mover, board_before)
-                    wp_loss = min(wp_loss_after, max(0.0, wp_before - wp_pv))
-                    wp_after = max(wp_after, wp_pv)
-                    break
-
-        # Exact book exclusion from foxy.review.classify._classify_single
-        in_book = ply <= last_book_ply
-        if in_book and ply <= crit.max_book_ply and wp_loss <= crit.book_max_wp_loss:
-            continue
-
-        # Exclude single-legal moves (forced recaptures / only legal king move)
-        if board_before.legal_moves.count() <= 1:
-            continue
-
-        if second_line is not None and best_line is not None:
-            wp_second = _line_win_prob(second_line, mover, board_before)
-            gap = max(0.0, wp_before - wp_second)
-        else:
-            gap = 0.0
-
-        comp = 1.0 - abs(2.0 * wp_before - 1.0)
-        weight = 0.5 + comp + 2.0 * gap
-        per_side[mover].append((wp_loss, gap, weight))
-
-    out: Dict[chess.Color, Optional[PlayerGameFeatures]] = {}
-    min_n = max(1, int(min_informative_moves))
-    for color in (chess.WHITE, chess.BLACK):
-        rows = per_side[color]
-        n = len(rows)
-        if n < min_n:
-            out[color] = None
-            continue
-        losses = [r[0] for r in rows]
-        gaps = [r[1] for r in rows]
-        weights = [r[2] for r in rows]
-
-        mean_loss = sum(losses) / n
-        log_mean_loss = math.log1p(mean_loss * 100.0)
-        total_w = sum(weights)
-        diff_weighted_loss = (
-            sum(w * l for w, l in zip(weights, losses)) / total_w
-            if total_w > 0.0
-            else mean_loss
-        )
-        mean_diff = sum(gaps) / n
-        severe_rate = sum(1 for l in losses if l >= 0.10) / n
-        blunder_rate = sum(1 for l in losses if l >= 0.20) / n
-        exact_best_rate = sum(1 for l in losses if l <= 0.002) / n
-
-        out[color] = PlayerGameFeatures(
-            mean_loss=mean_loss,
-            log_mean_loss=log_mean_loss,
-            difficulty_weighted_loss=diff_weighted_loss,
-            mean_difficulty=mean_diff,
-            severe_error_rate=severe_rate,
-            blunder_rate=blunder_rate,
-            exact_best_rate=exact_best_rate,
-            informative_moves=n,
-        )
-
-    return out
+    return _game_rating.extract_side_rating_features(
+        boards,
+        moves,
+        analyses,
+        opening_book=opening_book,
+        criteria=criteria,
+        min_informative_moves=min_informative_moves,
+    )
 
 
 def build_observations(
@@ -1557,20 +1429,9 @@ def estimate_game_rating(
         return None
 
     tc = _resolve_time_control(time_control, model_dict)
-    feature_names = model_dict.get("feature_names") or FEATURE_NAMES
-    scaler = model_dict["scaler"]
-    means = scaler["mean"]
-    stds = scaler["std"]
-    weights = model_dict["weights"]
-    tc_offsets = model_dict.get("time_control_offsets") or {}
-
-    pred = float(model_dict["intercept"])
-    for name in feature_names:
-        val = float(_get_field(features, name, 0.0))
-        mu = float(means[name])
-        sd = float(stds[name]) or 1.0
-        pred += float(weights[name]) * ((val - mu) / sd)
-    pred += float(tc_offsets.get(tc, 0.0))
+    pred = _game_rating._predict_raw_model(features, tc, model_dict)
+    if not math.isfinite(pred):
+        return None
 
     unc = model_dict["uncertainty"]
     n_ref = float(unc.get("n_ref", N_REF))
@@ -1860,17 +1721,12 @@ def save_rating_model(path: Path | str, model_dict: Mapping[str, Any]) -> Path:
 
 
 def load_rating_model(path: Path | str) -> Dict[str, Any]:
-    """Load and validate a calibrated rating model JSON file."""
+    """Load and validate a calibrated rating model JSON file (schema V1 or V2)."""
     p = Path(path)
     raw = json.loads(p.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ValueError(f"Expected JSON object in rating model file: {p}")
-    missing = [k for k in _REQUIRED_MODEL_KEYS if k not in raw]
-    if missing:
-        raise ValueError(f"Rating model missing required keys: {', '.join(missing)}")
-    if not isinstance(raw["scaler"], dict) or "mean" not in raw["scaler"] or "std" not in raw["scaler"]:
-        raise ValueError("Rating model 'scaler' must contain 'mean' and 'std'.")
-    return raw
+    return _game_rating._validate_rating_model_or_raise(raw, strict_metadata=True)
 
 
 # ---------------------------------------------------------------------------
@@ -2360,6 +2216,9 @@ __all__ = [
     "REFERENCE_TIME_CONTROL",
     "RatingObservation",
     "SUPPORTED_TIME_CONTROLS",
+    "SUPPORTED_V2_MODEL_TYPES",
+    "V1_FEATURE_NAMES",
+    "V2_FEATURE_NAMES",
     "append_eval_cache",
     "build_observations",
     "classify_elo_band",

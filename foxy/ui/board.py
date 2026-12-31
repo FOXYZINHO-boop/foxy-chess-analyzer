@@ -5,7 +5,7 @@ import math
 from typing import Dict, List, Optional, Tuple
 
 import chess
-from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation, Signal
+from PySide6.QtCore import QEasingCurve, QPointF, QRect, QRectF, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QMenu, QSizePolicy, QWidget
@@ -80,6 +80,7 @@ class BoardWidget(QWidget):
         self._drag_start: Optional[QPointF] = None
         self._drag_pos: Optional[QPointF] = None
         self._dragging_piece = False
+        self._drag_piece_key: Optional[str] = None
 
         # Manual arrow draw (right button)
         self._rdrag_from: Optional[int] = None
@@ -91,6 +92,7 @@ class BoardWidget(QWidget):
         self._anim_from: Optional[int] = None
         self._anim_to: Optional[int] = None
         self._anim_t: float = 1.0
+        self._anim_last_rect: Optional[QRect] = None
         self._anim = QVariantAnimation(self)
         self._anim.setDuration(130)
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
@@ -100,6 +102,12 @@ class BoardWidget(QWidget):
         self.piece_set: str = piece_set if is_valid_piece_set(piece_set) else DEFAULT_PIECE_SET
         self._renderers: Dict[Tuple[str, str], QSvgRenderer] = _SVG_RENDERER_CACHE
         self._pix_cache: Dict[Tuple[str, str, int, float], QPixmap] = {}
+        self._board_cache: Optional[QPixmap] = None
+        self._board_cache_size: Optional[Tuple[int, int, float]] = None
+        self._board_cache_key: Optional[tuple] = None
+        self._board_cache_dirty = True
+        self._legal_targets_sq: Optional[int] = None
+        self._legal_targets: List[Tuple[int, bool]] = []
         self._preload_set(self.piece_set)
         self.retranslate_ui()
 
@@ -112,12 +120,17 @@ class BoardWidget(QWidget):
         self.setAccessibleName(t("board.accessible_name"))
         self.setToolTip(t("board.tooltip"))
 
+    def _invalidate_board_cache(self) -> None:
+        self._board_cache_dirty = True
+        self._board_cache_key = None
+
     def set_piece_set(self, set_id: str) -> None:
         norm = set_id if is_valid_piece_set(set_id) else DEFAULT_PIECE_SET
         if norm == self.piece_set:
             return
         self.piece_set = norm
         self._preload_set(norm)
+        self._invalidate_board_cache()
         self.update()
 
     def set_board_theme(self, theme_id: str) -> None:
@@ -126,6 +139,7 @@ class BoardWidget(QWidget):
             return
         self._theme = theme
         self.board_theme = theme.id
+        self._invalidate_board_cache()
         self.update()
 
     # ---- API ----
@@ -142,6 +156,7 @@ class BoardWidget(QWidget):
         self._anim.stop()
         self._anim_piece_key = None
         self._anim_t = 1.0
+        self._anim_last_rect = None
 
         # Smoothly animate when a single move moved a piece to last_move.to_square
         if animate and last_move is not None and prev.epd() != board.epd():
@@ -159,35 +174,63 @@ class BoardWidget(QWidget):
         self.board, self.last_move = board.copy(), last_move
         self._selected = None
         self._drag_sq = None
+        self._drag_start = None
+        self._drag_pos = None
         self._dragging_piece = False
+        self._drag_piece_key = None
+        self._rdrag_from = None
+        self._rdrag_to = None
+        self._legal_targets_sq = None
+        self._legal_targets.clear()
         self.user_arrows.clear()
         self.user_highlights.clear()
+        self._invalidate_board_cache()
         self.update()
 
     def _on_anim_step(self, val) -> None:
         self._anim_t = float(val)
+        if self._anim_from is not None and self._anim_to is not None:
+            _, _, s = self._geom()
+            ra = self._sq_rect(self._anim_from)
+            rb = self._sq_rect(self._anim_to)
+            x = ra.x() + (rb.x() - ra.x()) * self._anim_t
+            y = ra.y() + (rb.y() - ra.y()) * self._anim_t
+            new_rect = self._piece_rect_from_topleft(x, y, s)
+            dirty = (
+                self._anim_last_rect.united(new_rect)
+                if self._anim_last_rect is not None
+                else new_rect
+            )
+            self._anim_last_rect = new_rect
+            self.update(dirty)
+            return
         self.update()
 
     def _on_anim_done(self) -> None:
         self._anim_piece_key = None
         self._anim_t = 1.0
+        self._anim_last_rect = None
+        self._invalidate_board_cache()
         self.update()
 
     def set_flipped(self, f: bool) -> None:
         if f != self.flipped:
             self.flipped = f
+            self._invalidate_board_cache()
             self.update()
 
     def set_arrows(self, arrows: List[Arrow]) -> None:
         new_arrows = list(arrows)
         if new_arrows != self.arrows:
             self.arrows = new_arrows
+            self._invalidate_board_cache()
             self.update()
 
     def set_badge(self, sq: Optional[int], move_class=None) -> None:
         new_badge = (sq, move_class) if (sq is not None and move_class is not None) else None
         if new_badge != self._badge:
             self._badge = new_badge
+            self._invalidate_board_cache()
             self.update()
 
     # ---- geometry ----
@@ -215,6 +258,29 @@ class BoardWidget(QWidget):
         r = row if self.flipped else 7 - row
         return chess.square(f, r)
 
+    def _piece_rect_from_topleft(self, x: float, y: float, s: float) -> QRect:
+        pad = 4
+        left = int(math.floor(x)) - pad
+        top = int(math.floor(y)) - pad
+        side = int(math.ceil(s)) + pad * 2 + 1
+        return QRect(left, top, side, side).intersected(self.rect())
+
+    def _piece_rect_at(self, center: QPointF, s: float) -> QRect:
+        return self._piece_rect_from_topleft(center.x() - s / 2.0, center.y() - s / 2.0, s)
+
+    def _get_legal_targets(self, sq: int) -> List[Tuple[int, bool]]:
+        if self._legal_targets_sq == sq:
+            return self._legal_targets
+        seen: set[int] = set()
+        targets: List[Tuple[int, bool]] = []
+        for m in self.board.legal_moves:
+            if m.from_square == sq and m.to_square not in seen:
+                seen.add(m.to_square)
+                targets.append((m.to_square, self.board.is_capture(m)))
+        self._legal_targets_sq = sq
+        self._legal_targets = targets
+        return targets
+
     def _piece_pix(self, symbol: str, size: int) -> Optional[QPixmap]:
         dpr = self.devicePixelRatioF()
         k = (self.piece_set, symbol, size, dpr)
@@ -224,20 +290,75 @@ class BoardWidget(QWidget):
         ren = get_piece_renderer(self.piece_set, symbol)
         if ren is None:
             return None
-        pm = QPixmap(max(1, int(size * dpr)), max(1, int(size * dpr)))
+        px = max(1, round(size * dpr))
+        pm = QPixmap(px, px)
         pm.setDevicePixelRatio(dpr)
         pm.fill(Qt.transparent)
         p = QPainter(pm)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
         ren.render(p, QRectF(0, 0, size, size))
         p.end()
         if len(self._pix_cache) > 120:
-            self._pix_cache.clear()
+            stale = [
+                ck for ck in self._pix_cache
+                if ck[0] != self.piece_set or ck[2] != size or ck[3] != dpr
+            ]
+            for ck in stale:
+                del self._pix_cache[ck]
+            if len(self._pix_cache) > 120:
+                self._pix_cache.clear()
         self._pix_cache[k] = pm
         return pm
 
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        self._invalidate_board_cache()
+
     # ---- painting ----
-    def paintEvent(self, _):
-        p = QPainter(self)
+    def _current_cache_key(self) -> tuple:
+        return (
+            self.width(),
+            self.height(),
+            self.devicePixelRatioF(),
+            self.flipped,
+            self.board_theme,
+            self.piece_set,
+            self._selected,
+            self._drag_sq if self._dragging_piece else None,
+            self._anim_to if self._anim_piece_key is not None else None,
+        )
+
+    def _ensure_board_cache(self) -> QPixmap:
+        key = self._current_cache_key()
+        if (
+            not self._board_cache_dirty
+            and self._board_cache is not None
+            and self._board_cache_key == key
+        ):
+            return self._board_cache
+
+        w, h = max(1, self.width()), max(1, self.height())
+        dpr = self.devicePixelRatioF()
+        px_w, px_h = max(1, round(w * dpr)), max(1, round(h * dpr))
+        size_key = (px_w, px_h, dpr)
+        if self._board_cache is None or self._board_cache_size != size_key:
+            pm = QPixmap(px_w, px_h)
+            pm.setDevicePixelRatio(dpr)
+            self._board_cache = pm
+            self._board_cache_size = size_key
+        else:
+            pm = self._board_cache
+        pm.fill(Qt.transparent)
+
+        p = QPainter(pm)
+        self._paint_static_board(p)
+        p.end()
+
+        self._board_cache_key = key
+        self._board_cache_dirty = False
+        return pm
+
+    def _paint_static_board(self, p: QPainter) -> None:
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
         ox, oy, s = self._geom()
         font = QFont(self.font())
@@ -292,22 +413,20 @@ class BoardWidget(QWidget):
                 str(rk + 1),
             )
 
-        # Legal move targets
+        # Legal move targets (cached & deduplicated)
         active_sq = self._drag_sq if self._dragging_piece else self._selected
         if active_sq is not None:
             p.setPen(Qt.NoPen)
-            for m in self.board.legal_moves:
-                if m.from_square == active_sq:
-                    c = self._sq_rect(m.to_square).center()
-                    cap = self.board.piece_at(m.to_square) is not None
+            for to_sq, cap in self._get_legal_targets(active_sq):
+                c = self._sq_rect(to_sq).center()
+                if cap:
+                    p.setPen(QPen(QColor(0, 0, 0, 72), s * 0.08))
+                    p.setBrush(Qt.NoBrush)
+                    p.drawEllipse(c, s * 0.42, s * 0.42)
+                    p.setPen(Qt.NoPen)
+                else:
                     p.setBrush(QColor(0, 0, 0, 55))
-                    if cap:
-                        p.setPen(QPen(QColor(0, 0, 0, 72), s * 0.08))
-                        p.setBrush(Qt.NoBrush)
-                        p.drawEllipse(c, s * 0.42, s * 0.42)
-                        p.setPen(Qt.NoPen)
-                    else:
-                        p.drawEllipse(c, s * 0.16, s * 0.16)
+                    p.drawEllipse(c, s * 0.16, s * 0.16)
 
         # Static pieces
         size = max(1, int(s))
@@ -321,17 +440,6 @@ class BoardWidget(QWidget):
             if pm:
                 r = self._sq_rect(sq)
                 p.drawPixmap(QPointF(r.x(), r.y()), pm)
-
-        # Animated piece
-        if self._anim_piece_key is not None and self._anim_from is not None and self._anim_to is not None:
-            pm = self._piece_pix(self._anim_piece_key, size)
-            if pm:
-                ra = self._sq_rect(self._anim_from)
-                rb = self._sq_rect(self._anim_to)
-                t_val = self._anim_t
-                x = ra.x() + (rb.x() - ra.x()) * t_val
-                y = ra.y() + (rb.y() - ra.y()) * t_val
-                p.drawPixmap(QPointF(x, y), pm)
 
         # Arrows (engine / review + manual)
         for a in self.arrows:
@@ -352,14 +460,55 @@ class BoardWidget(QWidget):
             by = max(1.0, r.top() - bsize * 0.18)
             p.drawPixmap(QPointF(bx, by), pm)
 
-        # Dragged piece on top
-        if self._dragging_piece and self._drag_sq is not None and self._drag_pos is not None:
-            pc = self.board.piece_at(self._drag_sq)
-            if pc is not None:
-                key = ("w" if pc.color else "b") + pc.symbol().upper()
+    def paintEvent(self, e):
+        p = QPainter(self)
+        cache = self._ensure_board_cache()
+        dirty = e.rect()
+        p.setClipRect(dirty)
+        p.drawPixmap(0, 0, cache)
+
+        # Dynamic overlays only (animated piece or actively dragged piece)
+        has_anim = (
+            self._anim_piece_key is not None
+            and self._anim_from is not None
+            and self._anim_to is not None
+        )
+        has_drag = (
+            self._dragging_piece
+            and self._drag_sq is not None
+            and self._drag_pos is not None
+        )
+        if not has_anim and not has_drag:
+            return
+
+        _, _, s = self._geom()
+        size = max(1, int(s))
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+
+        if has_anim:
+            pm = self._piece_pix(self._anim_piece_key, size)
+            if pm:
+                ra = self._sq_rect(self._anim_from)
+                rb = self._sq_rect(self._anim_to)
+                t_val = self._anim_t
+                x = ra.x() + (rb.x() - ra.x()) * t_val
+                y = ra.y() + (rb.y() - ra.y()) * t_val
+                p.drawPixmap(QPointF(x, y), pm)
+
+        if has_drag:
+            key = self._drag_piece_key
+            if key is None:
+                pc = self.board.piece_at(self._drag_sq)
+                if pc is not None:
+                    key = ("w" if pc.color else "b") + pc.symbol().upper()
+                    self._drag_piece_key = key
+            if key is not None:
                 pm = self._piece_pix(key, size)
                 if pm:
-                    p.drawPixmap(QPointF(self._drag_pos.x() - s / 2, self._drag_pos.y() - s / 2), pm)
+                    p.drawPixmap(
+                        QPointF(self._drag_pos.x() - s / 2.0, self._drag_pos.y() - s / 2.0),
+                        pm,
+                    )
 
     def _draw_arrow(self, p: QPainter, frm: int, to: int, color: str, s: float) -> None:
         a, b = self._sq_rect(frm).center(), self._sq_rect(to).center()
@@ -448,9 +597,48 @@ class BoardWidget(QWidget):
         self.moveMade.emit(move)
         return True
 
+    def _cancel_drag(self) -> None:
+        had_state = (
+            self._dragging_piece
+            or self._drag_sq is not None
+            or self._rdrag_from is not None
+        )
+        self._drag_sq = None
+        self._drag_start = None
+        self._drag_pos = None
+        self._dragging_piece = False
+        self._drag_piece_key = None
+        self._rdrag_from = None
+        self._rdrag_to = None
+        if had_state:
+            self._invalidate_board_cache()
+            self.update()
+
+    def keyPressEvent(self, e) -> None:
+        if e.key() == Qt.Key_Escape and (
+            self._dragging_piece or self._drag_sq is not None or self._rdrag_from is not None
+        ):
+            self._cancel_drag()
+            e.accept()
+            return
+        super().keyPressEvent(e)
+
+    def focusOutEvent(self, e) -> None:
+        if self._dragging_piece:
+            self._cancel_drag()
+        super().focusOutEvent(e)
+
+    def hideEvent(self, e) -> None:
+        if self._dragging_piece or self._rdrag_from is not None:
+            self._cancel_drag()
+        super().hideEvent(e)
+
     def mousePressEvent(self, e):
         sq = self._sq_at(e.position())
         if e.button() == Qt.RightButton:
+            if self._dragging_piece or self._drag_sq is not None:
+                self._cancel_drag()
+                return
             if sq is not None:
                 self._rdrag_from = sq
                 self._rdrag_to = sq
@@ -462,9 +650,11 @@ class BoardWidget(QWidget):
         if self.user_arrows or self.user_highlights:
             self.user_arrows.clear()
             self.user_highlights.clear()
+            self._invalidate_board_cache()
 
         if sq is None:
             self._selected = None
+            self._invalidate_board_cache()
             self.update()
             return
 
@@ -478,16 +668,22 @@ class BoardWidget(QWidget):
             self._drag_start = e.position()
             self._drag_pos = e.position()
             self._dragging_piece = False
+            self._drag_piece_key = ("w" if pc.color else "b") + pc.symbol().upper()
             self._selected = sq if sq != self._selected else None
         else:
             self._drag_sq = None
+            self._drag_piece_key = None
             self._selected = None
+        self._invalidate_board_cache()
         self.update()
 
     def mouseMoveEvent(self, e):
         if self._rdrag_from is not None:
-            self._rdrag_to = self._sq_at(e.position())
-            self.update()
+            new_to = self._sq_at(e.position())
+            if new_to != self._rdrag_to:
+                self._rdrag_to = new_to
+                self._invalidate_board_cache()
+                self.update()
             return
 
         if self._drag_sq is not None and self._drag_start is not None:
@@ -496,9 +692,22 @@ class BoardWidget(QWidget):
                 if math.hypot(d.x(), d.y()) >= 6.0:
                     self._dragging_piece = True
                     self._selected = self._drag_sq
+                    self._drag_pos = e.position()
+                    self._invalidate_board_cache()
+                    self.update()
+                    return
             if self._dragging_piece:
-                self._drag_pos = e.position()
-                self.update()
+                old_pos = self._drag_pos
+                new_pos = e.position()
+                self._drag_pos = new_pos
+                _, _, s = self._geom()
+                new_rect = self._piece_rect_at(new_pos, s)
+                dirty = (
+                    self._piece_rect_at(old_pos, s).united(new_rect)
+                    if old_pos is not None
+                    else new_rect
+                )
+                self.update(dirty)
 
     def mouseReleaseEvent(self, e):
         if e.button() == Qt.RightButton and self._rdrag_from is not None:
@@ -520,6 +729,7 @@ class BoardWidget(QWidget):
                         self.user_arrows.append(arrow)
             self._rdrag_from = None
             self._rdrag_to = None
+            self._invalidate_board_cache()
             self.update()
             return
 
@@ -530,6 +740,8 @@ class BoardWidget(QWidget):
             self._drag_start = None
             self._drag_pos = None
             self._dragging_piece = False
+            self._drag_piece_key = None
+            self._invalidate_board_cache()
             if was_dragging:
                 to_sq = self._sq_at(e.position())
                 if to_sq is not None and to_sq != frm:

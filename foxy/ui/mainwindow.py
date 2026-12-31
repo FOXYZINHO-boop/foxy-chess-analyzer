@@ -1159,11 +1159,15 @@ class MainWindow(QMainWindow):
 
         # Loaded game: non-destructive multi-level variation exploration (mainline immutable)
         if self._has_loaded_game:
+            existed = any(c.move_uci == move.uci() for c in self.model.get_child_choices())
             new_id = self.model.play_move(move)
             if new_id is not None:
                 self.sound.play_move(b_before, move, self.model.board)
-                self._persist_variations()
-                self._fill_moves()
+                if not existed:
+                    info = self.model.get_node_info(new_id)
+                    if info is None or not info.is_ephemeral:
+                        self._persist_variations()
+                    self._fill_moves()
                 self._refresh_position()
             return
 
@@ -1214,12 +1218,23 @@ class MainWindow(QMainWindow):
 
         if self.game_review is not None:
             if in_var:
+                self._retry_ply = None
                 self.review_panel.show_variation_state()
+            elif self._retry_ply is not None and self.model.ply == self._retry_ply - 1:
+                mr_retry = self.game_review.move_at(self._retry_ply)
+                if mr_retry is not None:
+                    self.review_panel.show_retry_prompt(mr_retry)
+                else:
+                    self._retry_ply = None
+                    self.review_panel.show_ply(self.model.ply)
             else:
+                self._retry_ply = None
                 self.review_panel.show_ply(self.model.ply)
                 mr = self.game_review.move_at(self.model.ply)
                 if mr is not None and self.model.last_move is not None:
                     self.board.set_badge(self.model.last_move.to_square, mr.move_class)
+        else:
+            self._retry_ply = None
         blind_hidden = self._is_blind_hidden()
         if blind_hidden:
             self._show_blind_hidden_engine_lines()
@@ -1460,7 +1475,7 @@ class MainWindow(QMainWindow):
     # ---------- full game analysis ----------
     def toggle_game_analysis(self) -> None:
         if self.service.is_job_running():
-            self._cancel_active_job()
+            self._cancel_active_job(invalidate_signals=False)
             return
         if not self.engine:
             QMessageBox.warning(self, t("engine.unavailable"), t("engine.no_engine"))
@@ -1483,13 +1498,19 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(t("engine.job_started_fmt", total=total, depth=d))
         self._job_id = self.service.start_job(self.model.boards, d, self.settings.multipv, tl)
 
-    def _cancel_active_job(self) -> None:
+    def _cancel_active_job(self, *, invalidate_signals: bool = True) -> None:
         was_running = self.service.is_job_running()
-        # Always bump/invalidate _job_id so queued signals from a prior game are dropped
-        self._job_id = self.service.cancel_job() or 0
+        new_id = self.service.cancel_job(bump_id=invalidate_signals) or 0
+        if invalidate_signals:
+            self._job_id = new_id
+            self.job_bar.setVisible(False)
         if was_running:
             self.analyze_btn.setText(t("engine.analyze_game"))
             self.statusBar().showMessage(t("engine.job_cancelling"))
+            if not invalidate_signals and not self.service.is_job_running():
+                # Job was still queued (never entered _run_job), so job_cancelled won't fire
+                self.job_bar.setVisible(False)
+                self._refresh_position(animate=False)
 
     def _on_job_position(self, job_id: int, ply: int, a: PositionAnalysis) -> None:
         if job_id != self._job_id:
@@ -1669,6 +1690,7 @@ class MainWindow(QMainWindow):
         self.game_analysis = res
         self._pos_analyses.update(res.positions)
         self.analyze_btn.setText(t("engine.analyze_game"))
+        self.job_bar.setVisible(False)
         self._job_info_kind = "cancelled"
         self._update_job_info()
         self.statusBar().showMessage(t("engine.job_cancelled_status"))
@@ -1678,6 +1700,7 @@ class MainWindow(QMainWindow):
         if job_id != self._job_id:
             return
         self.analyze_btn.setText(t("engine.analyze_game"))
+        self.job_bar.setVisible(False)
         self._job_info_kind = "failed"
         self._update_job_info()
         self._show_engine_error(msg)

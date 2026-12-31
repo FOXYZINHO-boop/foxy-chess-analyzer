@@ -190,9 +190,11 @@ class StockfishEngine:
     def _apply_options(self) -> None:
         if self._engine is None or not self._dirty:
             return
+        target = (int(self.threads), int(self.hash_mb))
         try:
-            self._engine.configure({"Threads": int(self.threads), "Hash": int(self.hash_mb)})
-            self._dirty = False
+            self._engine.configure({"Threads": target[0], "Hash": target[1]})
+            if (int(self.threads), int(self.hash_mb)) == target:
+                self._dirty = False
         except (chess.engine.EngineError, chess.engine.EngineTerminatedError, TimeoutError, OSError) as e:
             raise EngineError(f"Falha ao configurar o motor: {e}") from e
 

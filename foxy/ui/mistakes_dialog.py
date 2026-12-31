@@ -563,3 +563,17 @@ class MistakesDialog(QDialog):
     def _next_puzzle(self) -> None:
         if self._idx < len(self._puzzles) - 1:
             self._load_puzzle(self._idx + 1)
+
+    def _stop_pending(self) -> None:
+        if self._filter_timer.isActive():
+            self._filter_timer.stop()
+        if hasattr(self, "board") and hasattr(self.board, "_anim"):
+            self.board._anim.stop()
+
+    def done(self, result: int) -> None:
+        self._stop_pending()
+        super().done(result)
+
+    def closeEvent(self, e) -> None:
+        self._stop_pending()
+        super().closeEvent(e)

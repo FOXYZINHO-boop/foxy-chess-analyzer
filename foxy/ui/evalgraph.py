@@ -190,10 +190,11 @@ class EvalGraph(QWidget):
 
     def mouseMoveEvent(self, e) -> None:
         idx = self._idx_at_x(e.position().x())
-        if idx != self._hover_idx:
+        changed = idx != self._hover_idx
+        if changed:
             self._hover_idx = idx
             self.update()
-        if self._dragging and idx is not None:
+        if self._dragging and changed and idx is not None:
             self.plySelected.emit(self._points[idx][0])
 
     def mouseReleaseEvent(self, e) -> None:
