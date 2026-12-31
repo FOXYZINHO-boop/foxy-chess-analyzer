@@ -823,6 +823,7 @@ class MainWindow(QMainWindow):
 
         h = game.headers
         w_name, b_name = h.get("White", "?"), h.get("Black", "?")
+        self.review_panel.set_players(w_name, b_name)
         user_low = (self.settings.chesscom_user or "").strip().lower()
         if user_low:
             if b_name.strip().lower() == user_low and w_name.strip().lower() != user_low:
@@ -1575,6 +1576,7 @@ class MainWindow(QMainWindow):
             time_control=h.get("TimeControl", ""),
             event=h.get("Event", ""),
         )
+        self.review_panel.set_players(h.get("White", ""), h.get("Black", ""))
         self.review_panel.set_review(self.game_review)
         self._rebalance_review_splitter()
         if self.game_review.opening:

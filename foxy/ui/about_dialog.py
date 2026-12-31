@@ -15,7 +15,7 @@ from ..paths import app_root
 from .app_icon import create_app_pixmap
 from .theme import ACCENT_HOVER, TEXT_SECONDARY
 
-APP_VERSION = "2.4.2"
+APP_VERSION = "2.4.3"
 GITHUB_REPO_URL = "https://github.com/FOXYZINHO-boop/foxy-chess-analyzer"
 
 

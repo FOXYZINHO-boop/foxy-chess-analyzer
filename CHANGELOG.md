@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.4.3] - 2026-12-31
+
+### Changed
+- **Game Review Panel Redesign:** Rebuilt the Review panel (`foxy/ui/review_panel.py` and `foxy/ui/theme.py`) with a cleaner, modern layout inspired by Chess.com Game Review while preserving 100% of Foxy's identity and features:
+  - Placed the interactive **Evaluation Graph** at the very top of the panel (LTR-pinned with colored move markers).
+  - Aligned **Players**, **Accuracy**, and **Foxy Rating** in a unified 4-column header (`Label | White | Center | Black`) featuring elided player names with crisp SVG pawn avatars, high-contrast light/dark accuracy pills, and LTR-isolated Foxy Rating intervals with tooltips.
+  - Kept the compact **Foxy Coach** card visible above the fold at `1280×720` with Blind Retry and Reveal controls intact.
+  - Replaced the bordered 2-column classification grid with a clean, boxless single-column vertical list of all 10 move categories, featuring category-colored counts, centered circular SVG badges, subtle hover highlights, and 0 px column alignment with the header above.
+- **Full 6-Language i18n & RTL Support:** Added `"review.players"` and `"review.accuracy"` across all 6 locales (`en`, `pt`, `es`, `ru`, `zh`, `ar` — 708 synchronized keys) and verified `1280×720` layout parity in English, Portuguese, and Arabic RTL.
+
+---
+
 ## [2.4.2] - 2026-12-31
 
 ### Changed
@@ -98,6 +110,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+[2.4.3]: https://github.com/FOXYZINHO-boop/foxy-chess-analyzer/releases/tag/v2.4.3
 [2.4.2]: https://github.com/FOXYZINHO-boop/foxy-chess-analyzer/releases/tag/v2.4.2
 [2.3.0]: https://github.com/FOXYZINHO-boop/foxy-chess-analyzer/releases/tag/v2.3.0
 [2.2.0]: https://github.com/FOXYZINHO-boop/foxy-chess-analyzer/releases/tag/v2.2.0

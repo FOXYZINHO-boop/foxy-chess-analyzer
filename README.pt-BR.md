@@ -2,7 +2,7 @@
 
 **Um aplicativo desktop gratuito, leve e offline para revisar suas partidas de xadrez com Stockfish 19.**
 
-> 🇺🇸 **[Read in English (README.md)](README.md)**  ·  📋 **[Histórico de versões / Changelog (v1.0.0 → v2.4.2)](CHANGELOG.md)**
+> 🇺🇸 **[Read in English (README.md)](README.md)**  ·  📋 **[Histórico de versões / Changelog (v1.0.0 → v2.4.3)](CHANGELOG.md)**
 
 > **Licença Open-Source (GPLv3):** O Foxy Chess Analyzer é **software livre e de código aberto** sob a **[GNU General Public License v3.0 (GPLv3)](LICENSE)**, garantindo total compatibilidade de licença com o Stockfish e o `python-chess`. Créditos e avisos de terceiros estão em [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 

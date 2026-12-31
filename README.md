@@ -2,7 +2,7 @@
 
 **A free, lightweight, offline desktop chess game reviewer powered by Stockfish 19.**
 
-> 🇧🇷 **[Leia este guia em Português (README.pt-BR.md)](README.pt-BR.md)**  ·  📋 **[Changelog (v1.0.0 → v2.4.2)](CHANGELOG.md)**
+> 🇧🇷 **[Leia este guia em Português (README.pt-BR.md)](README.pt-BR.md)**  ·  📋 **[Changelog (v1.0.0 → v2.4.3)](CHANGELOG.md)**
 
 > **Open-Source License (GPLv3):** Foxy Chess Analyzer is **free and open-source software** licensed under the **[GNU General Public License v3.0 (GPLv3)](LICENSE)**, ensuring full license compatibility with Stockfish and `python-chess`. Third-party credits and notices are listed in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 

@@ -437,136 +437,88 @@ QPushButton#variation_return_btn:hover {{
     color: {ACCENT_TEXT};
 }}
 
-/* ---- Review Panel Cards, Pills & Key Moments ---- */
-QFrame#white_acc_card {{
+/* ---- Review Panel Unified 4-Column Summary, Pills & Classification Rows ---- */
+QFrame#review_summary_grid {{
+    background: transparent;
+    border: none;
+}}
+QFrame#review_summary_grid QLabel {{
+    background: transparent;
+    border: none;
+}}
+QLabel#review_row_lbl {{
+    color: {TEXT_SECONDARY};
+    font-size: 12px;
+    font-weight: 600;
+    padding: 0 4px;
+}}
+QLabel#review_player_name {{
+    color: {TEXT_SECONDARY};
+    font-size: 11.5px;
+    font-weight: 600;
+}}
+QWidget#review_player_box {{
+    background: transparent;
+}}
+QFrame#review_summary_grid QLabel#review_avatar_white {{
     background: {WHITE_CARD_BG};
     border: 1px solid {WHITE_CARD_BORDER};
-    border-radius: {RADIUS_MD};
-}}
-QFrame#white_acc_card:hover {{
-    border-color: {ACCENT};
-}}
-QFrame#white_acc_card QLabel {{
-    background: transparent;
-    border: none;
-}}
-QLabel#white_acc_lbl {{
-    font-weight: 600;
-    color: {WHITE_CARD_LABEL};
-}}
-QLabel#white_acc_val {{
-    font-size: 14px;
-    font-weight: 800;
-    color: {WHITE_CARD_TEXT};
-}}
-QLabel#white_rating_lbl {{
-    font-size: 10.5px;
-    font-weight: 600;
-    color: {WHITE_CARD_MUTED};
-}}
-QLabel#white_rating_val {{
-    font-size: 11.5px;
-    font-weight: 700;
-    color: {WHITE_CARD_TEXT};
-}}
-QLabel#white_rating_val[muted="true"] {{
-    font-size: 11px;
-    font-weight: 500;
-    color: {WHITE_CARD_MUTED};
-}}
-
-QFrame#black_acc_card {{
-    background: {SURFACE};
-    border: 1px solid {BORDER};
-    border-radius: {RADIUS_MD};
-}}
-QFrame#black_acc_card:hover {{
-    border-color: {ACCENT};
-}}
-QFrame#black_acc_card QLabel {{
-    background: transparent;
-    border: none;
-}}
-QLabel#black_acc_lbl {{
-    font-weight: 600;
-    color: {TEXT_SECONDARY};
-}}
-QLabel#black_acc_val {{
-    font-size: 14px;
-    font-weight: 800;
-    color: {TEXT};
-}}
-QLabel#black_rating_lbl {{
-    font-size: 10.5px;
-    font-weight: 600;
-    color: {MUTED};
-}}
-QLabel#black_rating_val {{
-    font-size: 11.5px;
-    font-weight: 700;
-    color: {TEXT};
-}}
-QLabel#black_rating_val[muted="true"] {{
-    font-size: 11px;
-    font-weight: 500;
-    color: {MUTED};
-}}
-
-QFrame#category_pill {{
-    background: {SURFACE};
-    border: 1px solid {BORDER};
     border-radius: 7px;
 }}
-QFrame#category_pill:hover {{
-    background: {PANEL_HOVER};
-    border-color: {BORDER_HOVER};
+QFrame#review_summary_grid QLabel#review_avatar_black {{
+    background: #475569;
+    border: 1px solid #64748b;
+    border-radius: 7px;
 }}
-QFrame#category_pill[moveClass="brilhante"]:hover {{ border-color: #1baca6; }}
-QFrame#category_pill[moveClass="otimo"]:hover {{ border-color: #4b9cd3; }}
-QFrame#category_pill[moveClass="melhor"]:hover {{ border-color: #81b64c; }}
-QFrame#category_pill[moveClass="excelente"]:hover {{ border-color: #96bc4b; }}
-QFrame#category_pill[moveClass="bom"]:hover {{ border-color: #97af8b; }}
-QFrame#category_pill[moveClass="livro"]:hover {{ border-color: #a88865; }}
-QFrame#category_pill[moveClass="imprecisao"]:hover {{ border-color: #f7c631; }}
-QFrame#category_pill[moveClass="erro"]:hover {{ border-color: #e6912c; }}
-QFrame#category_pill[moveClass="perdido"]:hover {{ border-color: #e55c4b; }}
-QFrame#category_pill[moveClass="erro_grave"]:hover {{ border-color: #ca3431; }}
-QFrame#category_pill QLabel {{
+QFrame#review_summary_grid QLabel#white_acc_pill {{
+    background: {WHITE_CARD_BG};
+    color: {WHITE_CARD_TEXT};
+    border: 1px solid {WHITE_CARD_BORDER};
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 800;
+    padding: 2px 8px;
+}}
+QFrame#review_summary_grid QLabel#black_acc_pill {{
+    background: #272d38;
+    color: #f8fafc;
+    border: 1px solid #3d4b63;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 800;
+    padding: 2px 8px;
+}}
+QLabel#white_rating_val, QLabel#black_rating_val {{
+    font-size: 12.5px;
+    font-weight: 700;
+    color: {TEXT};
+}}
+QLabel#white_rating_val[muted="true"], QLabel#black_rating_val[muted="true"] {{
+    font-size: 11.5px;
+    font-weight: 500;
+    color: {MUTED};
+}}
+QFrame#review_divider {{
+    background: {BORDER};
     border: none;
-    background: transparent;
 }}
-QLabel#pill_name {{
+QFrame#category_row {{
+    background: transparent;
+    border: none;
+    border-radius: 5px;
+}}
+QFrame#category_row:hover {{
+    background: rgba(255, 255, 255, 0.055);
+}}
+QLabel#cat_row_name {{
     color: {TEXT_SECONDARY};
     font-size: 12px;
     font-weight: 500;
+    padding: 0 4px;
 }}
-QFrame#category_pill QLabel#pill_w_on {{
-    background: {WHITE_CARD_BG};
-    color: {WHITE_CARD_TEXT};
-    border-radius: 4px;
-    font-size: 11px;
-    font-weight: 700;
-}}
-QFrame#category_pill QLabel#pill_w_off {{
-    background: {PILL_W_ZERO_BG};
-    color: {TEXT_DIM};
-    border-radius: 4px;
-    font-size: 11px;
-}}
-QFrame#category_pill QLabel#pill_b_on {{
-    background: {BG};
-    color: {TEXT};
-    border: 1px solid {BORDER_HOVER};
-    border-radius: 4px;
-    font-size: 11px;
-    font-weight: 700;
-}}
-QFrame#category_pill QLabel#pill_b_off {{
-    background: {SURFACE};
-    color: {PILL_B_ZERO_FG};
-    border: 1px solid {BORDER_SUBTLE};
-    border-radius: 4px;
-    font-size: 11px;
+QLabel#cat_row_count {{
+    background: transparent;
+    border: none;
 }}
 
 /* ---- Foxy Coach Speech-Bubble Card ---- */

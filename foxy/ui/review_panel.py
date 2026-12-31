@@ -1,11 +1,13 @@
-"""Interactive Game Review panel: accuracy cards, Foxy Coach card, eval graph, category pills, key moments."""
+"""Interactive Game Review panel: eval graph, aligned 4-column header, Foxy Coach, classification list, key moments."""
 from __future__ import annotations
 
 import re
 from typing import Optional
 
 import chess
-from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
     QVBoxLayout, QWidget,
@@ -13,13 +15,71 @@ from PySide6.QtWidgets import (
 
 from .. import evalutil
 from ..i18n import t
+from ..paths import app_root
 from ..review.classify import GameReview, MoveReview
-from ..review.criteria import BAD_CLASSES, CLASS_ORDER, MoveClass, class_label
+from ..review.criteria import BAD_CLASSES, CLASS_META, CLASS_ORDER, MoveClass, class_label
 from . import theme
 from .badges import badge_icon, badge_pixmap
 from .evalgraph import EvalGraph
 from .mascot import MascotMood, mascot_mood_for_class, mascot_pixmap
 from .move_tree import FlowLayout
+
+
+_AVATAR_CACHE: dict[tuple[bool, int], QPixmap] = {}
+_COL_SIDE_W = 102
+_COL_CENTER_W = 24
+
+
+def _pawn_avatar_pixmap(is_white: bool, size: int = 18) -> QPixmap:
+    """Render a crisp white or black pawn icon from assets/pieces/cburnett with QPainter fallback."""
+    key = (is_white, size)
+    cached = _AVATAR_CACHE.get(key)
+    if cached is not None:
+        return cached
+
+    svg_name = "wP.svg" if is_white else "bP.svg"
+    svg_path = app_root() / "assets" / "pieces" / "cburnett" / svg_name
+    pm: Optional[QPixmap] = None
+    if svg_path.is_file():
+        renderer = QSvgRenderer(str(svg_path))
+        if renderer.isValid():
+            hi = max(size * 2, 40)
+            img = QImage(hi, hi, QImage.Format_ARGB32_Premultiplied)
+            img.fill(Qt.transparent)
+            hp = QPainter(img)
+            hp.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+            renderer.render(hp, QRectF(0.0, 0.0, float(hi), float(hi)))
+            hp.end()
+
+            pm = QPixmap(size, size)
+            pm.fill(Qt.transparent)
+            p = QPainter(pm)
+            p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+            p.drawImage(QRectF(0.0, 0.0, float(size), float(size)), img)
+            p.end()
+
+    if pm is None:
+        pm = QPixmap(size, size)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHints(QPainter.Antialiasing)
+        fill = QColor("#ffffff") if is_white else QColor("#111827")
+        stroke = QColor("#1e293b") if is_white else QColor("#e2e8f0")
+        p.setPen(QPen(stroke, max(1.2, size * 0.06)))
+        p.setBrush(fill)
+        cx = size * 0.5
+        p.drawEllipse(QPointF(cx, size * 0.28), size * 0.16, size * 0.16)
+        body = QPainterPath()
+        body.moveTo(cx - size * 0.26, size * 0.84)
+        body.quadTo(cx - size * 0.16, size * 0.56, cx - size * 0.10, size * 0.44)
+        body.lineTo(cx + size * 0.10, size * 0.44)
+        body.quadTo(cx + size * 0.16, size * 0.56, cx + size * 0.26, size * 0.84)
+        body.closeSubpath()
+        p.drawPath(body)
+        p.end()
+
+    _AVATAR_CACHE[key] = pm
+    return pm
 
 
 def _san_mentioned_in(san: str, text: str) -> bool:
@@ -42,6 +102,42 @@ _TC_I18N_KEYS: dict[str, str] = {
 def _tc_label(time_control: str) -> str:
     key = _TC_I18N_KEYS.get((time_control or "").lower())
     return t(key) if key else (time_control or t("review.tc_blitz"))
+
+
+class _ElidedLabel(QLabel):
+    """Single-line QLabel that cleanly elides long names without pushing column width."""
+
+    def __init__(self, text: str = "", parent: Optional[QWidget] = None):
+        super().__init__("", parent)
+        self._full_text = ""
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setText(text)
+
+    def minimumSizeHint(self) -> QSize:
+        sh = super().minimumSizeHint()
+        return QSize(0, sh.height())
+
+    def fullText(self) -> str:
+        return self._full_text
+
+    def setText(self, text: str) -> None:
+        self._full_text = text or ""
+        self._update_elided()
+
+    def _update_elided(self) -> None:
+        avail = max(24, self.width() - 2) if self.width() > 0 else (_COL_SIDE_W - 4)
+        elided = self.fontMetrics().elidedText(self._full_text, Qt.ElideRight, avail)
+        super().setText(elided)
+        self.setToolTip(self._full_text if elided != self._full_text else "")
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        self._update_elided()
+
+    def changeEvent(self, e) -> None:
+        super().changeEvent(e)
+        if e.type() in (QEvent.StyleChange, QEvent.FontChange):
+            self._update_elided()
 
 
 class _WrappingLabel(QLabel):
@@ -146,93 +242,47 @@ class _VisibleFlowLayout(FlowLayout):
         return total_h + m.top() + m.bottom()
 
 
-class _CompactPairLayout(FlowLayout):
-    """Single-line spread pair (leading/trailing) that wraps onto 2 lines when narrow."""
-
-    def _do_layout(self, rect: QRect, test_only: bool) -> int:
-        m = self.contentsMargins()
-        eff = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
-        items = [
-            (it, it.sizeHint().width(), it.sizeHint().height())
-            for it in self._items
-            if it.widget() is None or not it.widget().isHidden()
-        ]
-        if not items:
-            return m.top() + m.bottom()
-
-        parent_w = self.parentWidget()
-        rtl = parent_w is not None and parent_w.layoutDirection() == Qt.RightToLeft
-
-        if len(items) == 2:
-            (it0, w0, h0), (it1, w1, h1) = items
-            if w0 + self._h_spacing + w1 <= eff.width():
-                row_h = max(h0, h1)
-                if not test_only:
-                    y0 = eff.y() + (row_h - h0) // 2
-                    y1 = eff.y() + (row_h - h1) // 2
-                    if rtl:
-                        it0.setGeometry(QRect(QPoint(eff.right() + 1 - w0, y0), QSize(w0, h0)))
-                        it1.setGeometry(QRect(QPoint(eff.x(), y1), QSize(w1, h1)))
-                    else:
-                        it0.setGeometry(QRect(QPoint(eff.x(), y0), QSize(w0, h0)))
-                        it1.setGeometry(QRect(QPoint(eff.right() + 1 - w1, y1), QSize(w1, h1)))
-                return row_h + m.top() + m.bottom()
-
-            total_h = h0 + self._v_spacing + h1
-            if not test_only:
-                if rtl:
-                    it0.setGeometry(QRect(QPoint(eff.right() + 1 - w0, eff.y()), QSize(w0, h0)))
-                    it1.setGeometry(QRect(QPoint(eff.x(), eff.y() + h0 + self._v_spacing), QSize(w1, h1)))
-                else:
-                    it0.setGeometry(QRect(QPoint(eff.x(), eff.y()), QSize(w0, h0)))
-                    it1.setGeometry(QRect(QPoint(eff.x(), eff.y() + h0 + self._v_spacing), QSize(w1, h1)))
-            return total_h + m.top() + m.bottom()
-
-        return super()._do_layout(rect, test_only)
-
-
-class _CategoryPill(QFrame):
+class _CategoryRowBg(QFrame):
+    """Full-width transparent clickable/hoverable backdrop for a classification grid row."""
     clicked = Signal(object)  # MoveClass
 
-    def __init__(self, mc: MoveClass, white_count: int, black_count: int, parent=None):
+    def __init__(self, mc: MoveClass, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self._mc = mc
-        label = class_label(mc)
-        self.setObjectName("category_pill")
+        self.setObjectName("category_row")
         self.setProperty("moveClass", mc.value)
         self.setCursor(Qt.PointingHandCursor)
-        self.setToolTip(
-            t("review.pill_tip_fmt", label=label, white=white_count, black=black_count)
-        )
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(6, 3, 6, 3)
-        lay.setSpacing(5)
-
-        ic = QLabel()
-        ic.setPixmap(badge_pixmap(mc, 15))
-        ic.setFixedSize(15, 15)
-        nm = QLabel(label)
-        nm.setObjectName("pill_name")
-
-        w_lbl = QLabel(str(white_count))
-        w_lbl.setAlignment(Qt.AlignCenter)
-        w_lbl.setFixedSize(22, 18)
-        w_lbl.setObjectName("pill_w_on" if white_count > 0 else "pill_w_off")
-
-        b_lbl = QLabel(str(black_count))
-        b_lbl.setAlignment(Qt.AlignCenter)
-        b_lbl.setFixedSize(22, 18)
-        b_lbl.setObjectName("pill_b_on" if black_count > 0 else "pill_b_off")
-
-        lay.addWidget(ic)
-        lay.addWidget(nm, 1)
-        lay.addWidget(w_lbl)
-        lay.addWidget(b_lbl)
+        self.setFixedHeight(22)
 
     def mousePressEvent(self, e) -> None:
         if e.button() == Qt.LeftButton:
             self.clicked.emit(self._mc)
         super().mousePressEvent(e)
+
+
+def _count_style(mc: MoveClass, count: int) -> str:
+    _, _, hex_col = CLASS_META[mc]
+    if count > 0:
+        return f"color: {hex_col}; font-size: 12.5px; font-weight: 700; background: transparent; border: none;"
+    qc = QColor(hex_col)
+    return (
+        f"color: rgba({qc.red()}, {qc.green()}, {qc.blue()}, 0.36); "
+        f"font-size: 12px; font-weight: 600; background: transparent; border: none;"
+    )
+
+
+def _configure_4col_grid(grid: QGridLayout, v_spacing: int) -> None:
+    """Apply strictly identical 4-column sizing so Header and Classification rows align pixel-for-pixel."""
+    grid.setContentsMargins(4, 0, 4, 0)
+    grid.setHorizontalSpacing(6)
+    grid.setVerticalSpacing(v_spacing)
+    grid.setColumnStretch(0, 1)
+    grid.setColumnStretch(1, 0)
+    grid.setColumnStretch(2, 0)
+    grid.setColumnStretch(3, 0)
+    grid.setColumnMinimumWidth(1, _COL_SIDE_W)
+    grid.setColumnMinimumWidth(2, _COL_CENTER_W)
+    grid.setColumnMinimumWidth(3, _COL_SIDE_W)
 
 
 class ReviewPanel(QFrame):
@@ -251,89 +301,135 @@ class ReviewPanel(QFrame):
         self._blind_mode: bool = True
         self._revealed_plies: set[int] = set()
         self._moment_buttons: dict[int, QPushButton] = {}
+        self._white_name: str = ""
+        self._black_name: str = ""
+        self._class_rows: dict[MoveClass, tuple[_CategoryRowBg, QLabel, QLabel, QLabel]] = {}
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(9, 8, 9, 8)
-        lay.setSpacing(6)
+        lay.setContentsMargins(9, 5, 9, 6)
+        lay.setSpacing(4)
 
-        # Accuracy + Foxy Game Rating cards (White / Black)
-        acc_row = QHBoxLayout()
-        acc_row.setSpacing(8)
+        # 1. Interactive evaluation graph at the very top (compact ~42px, always LTR)
+        self.graph = EvalGraph()
+        self.graph.setMinimumHeight(42)
+        self.graph.setMaximumHeight(44)
+        self.graph.plySelected.connect(self.plySelected)
+        lay.addWidget(self.graph)
 
-        self.white_card = QFrame()
-        self.white_card.setObjectName("white_acc_card")
-        wl = QVBoxLayout(self.white_card)
-        wl.setContentsMargins(9, 4, 9, 4)
-        wl.setSpacing(1)
+        # 2. Header 4-column aligned grid:
+        #    Col 0: Label | Col 1: White (102px) | Col 2: Center (24px) | Col 3: Black (102px)
+        self.header_frame = QFrame()
+        self.header_frame.setObjectName("review_summary_grid")
+        self.white_card = self.header_frame
+        self.black_card = self.header_frame
 
-        w_top = QHBoxLayout()
-        w_top.setContentsMargins(0, 0, 0, 0)
-        w_top.setSpacing(6)
-        self.white_lbl = QLabel()
-        self.white_lbl.setObjectName("white_acc_lbl")
-        w_top.addWidget(self.white_lbl)
-        w_top.addStretch(1)
+        hgrid = QGridLayout(self.header_frame)
+        _configure_4col_grid(hgrid, v_spacing=2)
+        self.header_grid = hgrid
+
+        # Row 0: Players (name centered above compact avatar tile)
+        self.players_lbl = QLabel()
+        self.players_lbl.setObjectName("review_row_lbl")
+        self.players_lbl.setAlignment(Qt.AlignVCenter | Qt.AlignLeading)
+        hgrid.addWidget(self.players_lbl, 0, 0, Qt.AlignVCenter | Qt.AlignLeading)
+
+        w_player_box = QWidget()
+        w_player_box.setObjectName("review_player_box")
+        w_player_box.setFixedWidth(_COL_SIDE_W)
+        wp_lay = QVBoxLayout(w_player_box)
+        wp_lay.setContentsMargins(0, 0, 0, 0)
+        wp_lay.setSpacing(1)
+        self.white_player_lbl = _ElidedLabel()
+        self.white_player_lbl.setObjectName("review_player_name")
+        self.white_player_lbl.setAlignment(Qt.AlignCenter)
+        self.white_lbl = self.white_player_lbl
+        self.white_avatar_lbl = QLabel()
+        self.white_avatar_lbl.setObjectName("review_avatar_white")
+        self.white_avatar_lbl.setFixedSize(24, 24)
+        self.white_avatar_lbl.setAlignment(Qt.AlignCenter)
+        self.white_avatar_lbl.setPixmap(_pawn_avatar_pixmap(True, 17))
+        wp_lay.addWidget(self.white_player_lbl)
+        wp_lay.addWidget(self.white_avatar_lbl, 0, Qt.AlignHCenter)
+        hgrid.addWidget(w_player_box, 0, 1, Qt.AlignCenter)
+
+        center_spacer = QWidget()
+        center_spacer.setFixedWidth(_COL_CENTER_W)
+        center_spacer.setStyleSheet("background: transparent;")
+        hgrid.addWidget(center_spacer, 0, 2, Qt.AlignCenter)
+
+        b_player_box = QWidget()
+        b_player_box.setObjectName("review_player_box")
+        b_player_box.setFixedWidth(_COL_SIDE_W)
+        bp_lay = QVBoxLayout(b_player_box)
+        bp_lay.setContentsMargins(0, 0, 0, 0)
+        bp_lay.setSpacing(1)
+        self.black_player_lbl = _ElidedLabel()
+        self.black_player_lbl.setObjectName("review_player_name")
+        self.black_player_lbl.setAlignment(Qt.AlignCenter)
+        self.black_lbl = self.black_player_lbl
+        self.black_avatar_lbl = QLabel()
+        self.black_avatar_lbl.setObjectName("review_avatar_black")
+        self.black_avatar_lbl.setFixedSize(24, 24)
+        self.black_avatar_lbl.setAlignment(Qt.AlignCenter)
+        self.black_avatar_lbl.setPixmap(_pawn_avatar_pixmap(False, 17))
+        bp_lay.addWidget(self.black_player_lbl)
+        bp_lay.addWidget(self.black_avatar_lbl, 0, Qt.AlignHCenter)
+        hgrid.addWidget(b_player_box, 0, 3, Qt.AlignCenter)
+
+        # Row 1: Accuracy (high-contrast light pill for White, dark pill for Black)
+        self.accuracy_lbl = QLabel()
+        self.accuracy_lbl.setObjectName("review_row_lbl")
+        self.accuracy_lbl.setAlignment(Qt.AlignVCenter | Qt.AlignLeading)
+        hgrid.addWidget(self.accuracy_lbl, 1, 0, Qt.AlignVCenter | Qt.AlignLeading)
+
         self.white_acc = QLabel("—")
-        self.white_acc.setObjectName("white_acc_val")
-        w_top.addWidget(self.white_acc)
-        wl.addLayout(w_top)
+        self.white_acc.setObjectName("white_acc_pill")
+        self.white_acc.setAlignment(Qt.AlignCenter)
+        self.white_acc.setLayoutDirection(Qt.LeftToRight)
+        self.white_acc.setFixedSize(70, 22)
+        hgrid.addWidget(self.white_acc, 1, 1, Qt.AlignCenter)
 
-        w_bot_w = QWidget()
-        w_bot_w.setStyleSheet("background: transparent;")
-        w_bot = _CompactPairLayout(w_bot_w, margin=0, h_spacing=6, v_spacing=1)
-        self.white_rating_lbl = QLabel()
-        self.white_rating_lbl.setObjectName("white_rating_lbl")
+        self.black_acc = QLabel("—")
+        self.black_acc.setObjectName("black_acc_pill")
+        self.black_acc.setAlignment(Qt.AlignCenter)
+        self.black_acc.setLayoutDirection(Qt.LeftToRight)
+        self.black_acc.setFixedSize(70, 22)
+        hgrid.addWidget(self.black_acc, 1, 3, Qt.AlignCenter)
+
+        # Row 2: Foxy Rating (bold rating + discreet LTR-isolated uncertainty range)
+        self.rating_row_lbl = QLabel()
+        self.rating_row_lbl.setObjectName("review_row_lbl")
+        self.rating_row_lbl.setAlignment(Qt.AlignVCenter | Qt.AlignLeading)
+        self.white_rating_lbl = self.rating_row_lbl
+        self.black_rating_lbl = self.rating_row_lbl
+        hgrid.addWidget(self.rating_row_lbl, 2, 0, Qt.AlignVCenter | Qt.AlignLeading)
+
         self.white_rating_val = QLabel("—")
         self.white_rating_val.setObjectName("white_rating_val")
+        self.white_rating_val.setAlignment(Qt.AlignCenter)
         self.white_rating_val.setLayoutDirection(Qt.LeftToRight)
-        w_bot.addWidget(self.white_rating_lbl)
-        w_bot.addWidget(self.white_rating_val)
-        wl.addWidget(w_bot_w)
+        self.white_rating_val.setFixedWidth(_COL_SIDE_W)
+        hgrid.addWidget(self.white_rating_val, 2, 1, Qt.AlignCenter)
 
-        self.black_card = QFrame()
-        self.black_card.setObjectName("black_acc_card")
-        bl = QVBoxLayout(self.black_card)
-        bl.setContentsMargins(9, 4, 9, 4)
-        bl.setSpacing(1)
-
-        b_top = QHBoxLayout()
-        b_top.setContentsMargins(0, 0, 0, 0)
-        b_top.setSpacing(6)
-        self.black_lbl = QLabel()
-        self.black_lbl.setObjectName("black_acc_lbl")
-        b_top.addWidget(self.black_lbl)
-        b_top.addStretch(1)
-        self.black_acc = QLabel("—")
-        self.black_acc.setObjectName("black_acc_val")
-        b_top.addWidget(self.black_acc)
-        bl.addLayout(b_top)
-
-        b_bot_w = QWidget()
-        b_bot_w.setStyleSheet("background: transparent;")
-        b_bot = _CompactPairLayout(b_bot_w, margin=0, h_spacing=6, v_spacing=1)
-        self.black_rating_lbl = QLabel()
-        self.black_rating_lbl.setObjectName("black_rating_lbl")
         self.black_rating_val = QLabel("—")
         self.black_rating_val.setObjectName("black_rating_val")
+        self.black_rating_val.setAlignment(Qt.AlignCenter)
         self.black_rating_val.setLayoutDirection(Qt.LeftToRight)
-        b_bot.addWidget(self.black_rating_lbl)
-        b_bot.addWidget(self.black_rating_val)
-        bl.addWidget(b_bot_w)
+        self.black_rating_val.setFixedWidth(_COL_SIDE_W)
+        hgrid.addWidget(self.black_rating_val, 2, 3, Qt.AlignCenter)
 
-        acc_row.addWidget(self.white_card, 1)
-        acc_row.addWidget(self.black_card, 1)
-        lay.addLayout(acc_row)
+        lay.addWidget(self.header_frame)
 
-        # Foxy Coach speech-bubble card (mirrors naturally in Arabic RTL)
+        # 3. Compact Foxy Coach speech-bubble card (fits cleanly above the 306px fold at 1280x720)
         self.coach_card = QFrame()
         self.coach_card.setObjectName("coach_card")
         cc_lay = QHBoxLayout(self.coach_card)
-        cc_lay.setContentsMargins(7, 6, 7, 6)
-        cc_lay.setSpacing(8)
+        cc_lay.setContentsMargins(6, 5, 6, 5)
+        cc_lay.setSpacing(7)
 
         self.coach_avatar = QLabel()
         self.coach_avatar.setObjectName("coach_avatar")
-        self.coach_avatar.setFixedSize(52, 52)
+        self.coach_avatar.setFixedSize(44, 44)
         self.coach_avatar.setAlignment(Qt.AlignCenter)
         cc_lay.addWidget(self.coach_avatar, 0, Qt.AlignTop)
 
@@ -341,8 +437,8 @@ class ReviewPanel(QFrame):
         self.coach_bubble.setObjectName("coach_bubble")
         self.coach_bubble.setProperty("mood", MascotMood.CALM.value)
         cb_lay = QVBoxLayout(self.coach_bubble)
-        cb_lay.setContentsMargins(9, 6, 9, 6)
-        cb_lay.setSpacing(4)
+        cb_lay.setContentsMargins(8, 5, 8, 5)
+        cb_lay.setSpacing(3)
 
         meta_row = QHBoxLayout()
         meta_row.setContentsMargins(0, 0, 0, 0)
@@ -350,7 +446,7 @@ class ReviewPanel(QFrame):
 
         self.coach_badge = QLabel()
         self.coach_badge.setObjectName("coach_badge")
-        self.coach_badge.setFixedSize(18, 18)
+        self.coach_badge.setFixedSize(17, 17)
         self.coach_badge.setAlignment(Qt.AlignCenter)
 
         self.coach_title = QLabel()
@@ -373,8 +469,8 @@ class ReviewPanel(QFrame):
 
         self.coach_footer = QWidget()
         self.coach_footer.setStyleSheet("background: transparent;")
-        cf_lay = _VisibleFlowLayout(self.coach_footer, margin=0, h_spacing=6, v_spacing=4)
-        cf_lay.setContentsMargins(0, 2, 0, 0)
+        cf_lay = _VisibleFlowLayout(self.coach_footer, margin=0, h_spacing=6, v_spacing=3)
+        cf_lay.setContentsMargins(0, 1, 0, 0)
 
         self.coach_best = QLabel()
         self.coach_best.setObjectName("coach_best")
@@ -401,7 +497,7 @@ class ReviewPanel(QFrame):
         cc_lay.addWidget(self.coach_bubble, 1)
         lay.addWidget(self.coach_card)
 
-        # Retry mode banner (placed directly under Foxy Coach so it stays visible above the fold)
+        # Retry mode banner (directly under Foxy Coach)
         self.retry_banner = QFrame()
         self.retry_banner.setObjectName("retry_banner")
         rl = QHBoxLayout(self.retry_banner)
@@ -416,20 +512,61 @@ class ReviewPanel(QFrame):
         self.retry_banner.setVisible(False)
         lay.addWidget(self.retry_banner)
 
-        # Interactive evaluation graph (always LTR inside EvalGraph)
-        self.graph = EvalGraph()
-        self.graph.plySelected.connect(self.plySelected)
-        lay.addWidget(self.graph)
+        # 4. Thin 1px horizontal separator + 10-row vertical classification list
+        #    aligned to the exact same 4 column widths as the header above
+        divider = QFrame()
+        divider.setObjectName("review_divider")
+        divider.setFixedHeight(1)
+        lay.addWidget(divider)
 
-        # Clickable category pills grid
-        self.counts_box = QWidget()
-        self.counts_grid = QGridLayout(self.counts_box)
-        self.counts_grid.setContentsMargins(0, 0, 0, 0)
-        self.counts_grid.setHorizontalSpacing(6)
-        self.counts_grid.setVerticalSpacing(4)
+        self.counts_box = QFrame()
+        self.counts_box.setObjectName("review_summary_grid")
+        cgrid = QGridLayout(self.counts_box)
+        _configure_4col_grid(cgrid, v_spacing=1)
+        self.counts_grid = cgrid
+
+        for idx, mc in enumerate(CLASS_ORDER):
+            row_bg = _CategoryRowBg(mc)
+            row_bg.clicked.connect(self._jump_to_class)
+            cgrid.addWidget(row_bg, idx, 0, 1, 4)
+
+            name_lbl = QLabel(class_label(mc))
+            name_lbl.setObjectName("cat_row_name")
+            name_lbl.setAlignment(Qt.AlignVCenter | Qt.AlignLeading)
+            name_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+            cgrid.addWidget(name_lbl, idx, 0, Qt.AlignVCenter | Qt.AlignLeading)
+
+            w_cnt = QLabel("0")
+            w_cnt.setObjectName("cat_row_count")
+            w_cnt.setFixedWidth(_COL_SIDE_W)
+            w_cnt.setAlignment(Qt.AlignCenter)
+            w_cnt.setLayoutDirection(Qt.LeftToRight)
+            w_cnt.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+            w_cnt.setStyleSheet(_count_style(mc, 0))
+            cgrid.addWidget(w_cnt, idx, 1, Qt.AlignCenter)
+
+            badge_lbl = QLabel()
+            badge_lbl.setFixedSize(_COL_CENTER_W, 19)
+            badge_lbl.setAlignment(Qt.AlignCenter)
+            badge_lbl.setPixmap(badge_pixmap(mc, 18))
+            badge_lbl.setStyleSheet("background: transparent; border: none;")
+            badge_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+            cgrid.addWidget(badge_lbl, idx, 2, Qt.AlignCenter)
+
+            b_cnt = QLabel("0")
+            b_cnt.setObjectName("cat_row_count")
+            b_cnt.setFixedWidth(_COL_SIDE_W)
+            b_cnt.setAlignment(Qt.AlignCenter)
+            b_cnt.setLayoutDirection(Qt.LeftToRight)
+            b_cnt.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+            b_cnt.setStyleSheet(_count_style(mc, 0))
+            cgrid.addWidget(b_cnt, idx, 3, Qt.AlignCenter)
+
+            self._class_rows[mc] = (row_bg, name_lbl, w_cnt, b_cnt)
+
         lay.addWidget(self.counts_box)
 
-        # Key moments row (wrapping FlowLayout — never overflows narrow panels)
+        # 5. Key moments row (wrapping FlowLayout — never overflows narrow panels)
         self.moments_row_w = QWidget()
         self.moments_lay = FlowLayout(self.moments_row_w, margin=0, h_spacing=5, v_spacing=4)
         lay.addWidget(self.moments_row_w)
@@ -437,8 +574,21 @@ class ReviewPanel(QFrame):
         self.retranslate_ui()
         self.setVisible(False)
 
+    def _clean_player_name(self, name: str) -> str:
+        s = (name or "").strip()
+        return "" if s in ("", "?", "-") else s
+
+    def set_players(self, white: str = "", black: str = "") -> None:
+        self._white_name = self._clean_player_name(white)
+        self._black_name = self._clean_player_name(black)
+        self._update_player_labels()
+
+    def _update_player_labels(self) -> None:
+        self.white_player_lbl.setText(self._white_name or t("app.white"))
+        self.black_player_lbl.setText(self._black_name or t("app.black"))
+
     def _set_coach_mood(self, mood: MascotMood) -> None:
-        self.coach_avatar.setPixmap(mascot_pixmap(mood, 52))
+        self.coach_avatar.setPixmap(mascot_pixmap(mood, 44))
         if self.coach_bubble.property("mood") != mood.value:
             self.coach_bubble.setProperty("mood", mood.value)
             st = self.coach_bubble.style()
@@ -526,7 +676,7 @@ class ReviewPanel(QFrame):
         mood = mascot_mood_for_class(mr.move_class)
         self._set_coach_mood(mood)
 
-        self.coach_badge.setPixmap(badge_pixmap(mr.move_class, 18))
+        self.coach_badge.setPixmap(badge_pixmap(mr.move_class, 17))
         self.coach_badge.setVisible(True)
 
         num = (mr.ply + 1) // 2
@@ -596,12 +746,11 @@ class ReviewPanel(QFrame):
                 st.unpolish(label)
                 st.polish(label)
 
-    def _format_rating_value(self, estimate, *, is_white: bool) -> str:
-        range_color = theme.WHITE_CARD_MUTED if is_white else theme.MUTED
+    def _format_rating_value(self, estimate) -> str:
         range_str = f"\u2066{estimate.lower}\u2013{estimate.upper}\u2069"
         return (
-            f"{estimate.rating} "
-            f"<span style='color:{range_color}; font-size:10px; font-weight:500;'>({range_str})</span>"
+            f"<span style='font-size:12px; font-weight:800; color:{theme.TEXT};'>{estimate.rating}</span> "
+            f"<span style='color:{theme.MUTED}; font-size:9.5px; font-weight:500;'>{range_str}</span>"
         )
 
     def _rating_tooltip(self, estimate) -> str:
@@ -624,16 +773,7 @@ class ReviewPanel(QFrame):
             tc=tc_name,
         )
 
-    def _apply_side_rating(
-        self,
-        estimate,
-        *,
-        is_white: bool,
-        card: QFrame,
-        acc_tip_key: str,
-        lbl: QLabel,
-        val: QLabel,
-    ) -> None:
+    def _apply_side_rating(self, estimate, val: QLabel) -> str:
         if self._review is None:
             val.setText("—")
             self._set_label_muted(val, True)
@@ -643,44 +783,35 @@ class ReviewPanel(QFrame):
             self._set_label_muted(val, True)
             tip = t("review.foxy_rating_na_tip")
         else:
-            val.setText(self._format_rating_value(estimate, is_white=is_white))
+            val.setText(self._format_rating_value(estimate))
             self._set_label_muted(val, False)
             tip = self._rating_tooltip(estimate)
-        lbl.setToolTip(tip)
         val.setToolTip(tip)
-        card.setToolTip(f"{t(acc_tip_key)}\n\n{tip}")
+        return tip
 
     def _update_rating_display(self) -> None:
         white_est = getattr(self._review, "white_game_rating", None) if self._review is not None else None
         black_est = getattr(self._review, "black_game_rating", None) if self._review is not None else None
-        self._apply_side_rating(
-            white_est,
-            is_white=True,
-            card=self.white_card,
-            acc_tip_key="review.white_acc_tip",
-            lbl=self.white_rating_lbl,
-            val=self.white_rating_val,
-        )
-        self._apply_side_rating(
-            black_est,
-            is_white=False,
-            card=self.black_card,
-            acc_tip_key="review.black_acc_tip",
-            lbl=self.black_rating_lbl,
-            val=self.black_rating_val,
-        )
+        w_tip = self._apply_side_rating(white_est, self.white_rating_val)
+        b_tip = self._apply_side_rating(black_est, self.black_rating_val)
+        self.rating_row_lbl.setToolTip(w_tip if white_est is not None else b_tip)
 
     def retranslate_ui(self) -> None:
-        self.white_lbl.setText(t("app.white"))
-        self.black_lbl.setText(t("app.black"))
-        self.white_rating_lbl.setText(t("review.foxy_rating"))
-        self.black_rating_lbl.setText(t("review.foxy_rating"))
+        self.players_lbl.setText(t("review.players"))
+        self.accuracy_lbl.setText(t("review.accuracy"))
+        self.rating_row_lbl.setText(t("review.foxy_rating"))
+        self.white_acc.setToolTip(t("review.white_acc_tip"))
+        self.black_acc.setToolTip(t("review.black_acc_tip"))
+        self._update_player_labels()
         self._update_rating_display()
         self.exit_retry_btn.setText(t("app.exit"))
         self.graph.retranslate_ui()
         if self._review is not None:
             self._fill_counts(self._review)
             self._fill_moments(self._review)
+        else:
+            for mc, (_, name_lbl, _, _) in self._class_rows.items():
+                name_lbl.setText(class_label(mc))
         self._render_coach()
 
     def clear_review(self) -> None:
@@ -693,6 +824,12 @@ class ReviewPanel(QFrame):
         self.white_acc.setText("—")
         self.black_acc.setText("—")
         self._update_rating_display()
+        for mc, (row_bg, _, w_cnt, b_cnt) in self._class_rows.items():
+            w_cnt.setText("0")
+            b_cnt.setText("0")
+            w_cnt.setStyleSheet(_count_style(mc, 0))
+            b_cnt.setStyleSheet(_count_style(mc, 0))
+            row_bg.setToolTip("")
         self.graph.clear()
         self.retry_banner.setVisible(False)
         self._render_coach()
@@ -718,27 +855,19 @@ class ReviewPanel(QFrame):
         self.show_ply(self._current_ply)
 
     def _fill_counts(self, review: GameReview) -> None:
-        while self.counts_grid.count():
-            item = self.counts_grid.takeAt(0)
-            if item.widget():
-                w = item.widget()
-                w.hide()
-                w.setParent(None)
-                w.deleteLater()
-
-        active = [
-            c for c in CLASS_ORDER
-            if review.white_counts.get(c, 0) > 0 or review.black_counts.get(c, 0) > 0
-        ]
-        if not active:
-            self.counts_box.setVisible(False)
-            return
-        self.counts_box.setVisible(True)
-        for idx, mc in enumerate(active):
-            r, c = divmod(idx, 2)
-            pill = _CategoryPill(mc, review.white_counts.get(mc, 0), review.black_counts.get(mc, 0))
-            pill.clicked.connect(self._jump_to_class)
-            self.counts_grid.addWidget(pill, r, c)
+        for mc in CLASS_ORDER:
+            row_bg, name_lbl, w_cnt, b_cnt = self._class_rows[mc]
+            label = class_label(mc)
+            wc = review.white_counts.get(mc, 0)
+            bc = review.black_counts.get(mc, 0)
+            name_lbl.setText(label)
+            w_cnt.setText(str(wc))
+            b_cnt.setText(str(bc))
+            w_cnt.setStyleSheet(_count_style(mc, wc))
+            b_cnt.setStyleSheet(_count_style(mc, bc))
+            row_bg.setToolTip(
+                t("review.pill_tip_fmt", label=label, white=wc, black=bc)
+            )
 
     def _jump_to_class(self, mc: MoveClass) -> None:
         if not self._review:

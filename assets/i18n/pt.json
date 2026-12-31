@@ -182,6 +182,8 @@
   "pgn.sample_loaded": "Partida de exemplo carregada (Opera Game, 1858) — clique em 'Analisar partida'!",
 
   "review.col_num": "#",
+  "review.players": "Jogadores",
+  "review.accuracy": "Precisão",
   "review.white_acc_tip": "Precisão estimada das Brancas (critério próprio do Foxy)",
   "review.black_acc_tip": "Precisão estimada das Pretas (critério próprio do Foxy)",
   "review.foxy_rating": "Rating Foxy",

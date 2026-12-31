@@ -182,6 +182,8 @@
   "pgn.sample_loaded": "تم تحميل مباراة المثال (مباراة الأوبرا، 1858) — انقر «تحليل المباراة»!",
 
   "review.col_num": "#",
+  "review.players": "اللاعبون",
+  "review.accuracy": "الدقة",
   "review.white_acc_tip": "الدقة التقديرية للأبيض (معايير Foxy)",
   "review.black_acc_tip": "الدقة التقديرية للأسود (معايير Foxy)",
   "review.foxy_rating": "تصنيف Foxy",
