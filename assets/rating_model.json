@@ -2,9 +2,9 @@
   "schema_version": 1,
   "model_name": "foxy_game_rating_ridge_v1",
   "disclaimer": "Foxy Game Rating is Foxy Chess Analyzer's own independent statistical estimate calibrated from Stockfish evaluations and public rated games. It is NOT Chess.com's proprietary Game Rating formula and is not affiliated with Chess.com or Lichess.",
-  "created_at": "2026-12-30T12:56:43.234527+00:00",
+  "created_at": "2026-12-31T05:31:46.517559+00:00",
   "min_informative_moves": 10,
-  "l2_alpha": 2.0,
+  "l2_alpha": 20.0,
   "reference_time_control": "blitz",
   "supported_time_controls": [
     "bullet",
@@ -23,39 +23,39 @@
   ],
   "scaler": {
     "mean": {
-      "mean_loss": 0.0408618163,
-      "log_mean_loss": 1.5089824351,
-      "difficulty_weighted_loss": 0.0466962776,
-      "mean_difficulty": 0.048610834,
-      "severe_error_rate": 0.1163786159,
-      "blunder_rate": 0.0507218481,
-      "exact_best_rate": 0.4725655004
+      "mean_loss": 0.0436293861,
+      "log_mean_loss": 1.5535828022,
+      "difficulty_weighted_loss": 0.0508417306,
+      "mean_difficulty": 0.0445689422,
+      "severe_error_rate": 0.121542693,
+      "blunder_rate": 0.0582108602,
+      "exact_best_rate": 0.4610697613
     },
     "std": {
-      "mean_loss": 0.025319132,
-      "log_mean_loss": 0.4947212502,
-      "difficulty_weighted_loss": 0.0312420948,
-      "mean_difficulty": 0.0254059658,
-      "severe_error_rate": 0.077902475,
-      "blunder_rate": 0.0492335251,
-      "exact_best_rate": 0.1299882355
+      "mean_loss": 0.0280883313,
+      "log_mean_loss": 0.5078310643,
+      "difficulty_weighted_loss": 0.0331815959,
+      "mean_difficulty": 0.0251614057,
+      "severe_error_rate": 0.0877728752,
+      "blunder_rate": 0.0560468538,
+      "exact_best_rate": 0.1350243136
     }
   },
-  "intercept": 1655.00719,
+  "intercept": 1519.416883,
   "weights": {
-    "mean_loss": 159.203105,
-    "log_mean_loss": 61.585005,
-    "difficulty_weighted_loss": -265.780391,
-    "mean_difficulty": 71.489217,
-    "severe_error_rate": -50.304826,
-    "blunder_rate": -34.426467,
-    "exact_best_rate": 146.542875
+    "mean_loss": 61.924527,
+    "log_mean_loss": -39.485625,
+    "difficulty_weighted_loss": -204.103062,
+    "mean_difficulty": 104.787623,
+    "severe_error_rate": -13.920858,
+    "blunder_rate": -8.862814,
+    "exact_best_rate": 36.567119
   },
   "time_control_offsets": {
-    "bullet": 52.037696,
+    "bullet": 53.636659,
     "blitz": 0.0,
-    "rapid": -20.739739,
-    "classical": 50.877598
+    "rapid": -27.92038,
+    "classical": 4.556908
   },
   "rating_bounds": {
     "min": 100,
@@ -64,30 +64,116 @@
   "uncertainty": {
     "target_coverage": 0.8,
     "n_ref": 25.0,
-    "quantile_factor": 1.273839,
-    "global_scale": 266.182214,
+    "quantile_factor": 1.306287,
+    "global_scale": 312.060498,
     "time_control_scales": {
-      "bullet": 286.3031,
-      "blitz": 276.451069,
-      "rapid": 272.301796,
-      "classical": 224.251936
+      "bullet": 346.591382,
+      "blitz": 299.76382,
+      "rapid": 296.782289,
+      "classical": 284.89901
     },
     "min_half_width": 60,
     "max_half_width": 450,
     "oof_folds": 5,
-    "oof_count": 180
+    "oof_count": 1920
   },
   "training_summary": {
-    "observations": 180,
-    "unique_players": 169,
-    "unique_games": 90,
+    "observations": 1920,
+    "unique_players": 1208,
+    "unique_games": 960,
     "by_time_control": {
-      "bullet": 50,
-      "blitz": 40,
-      "rapid": 44,
-      "classical": 46
+      "bullet": 482,
+      "blitz": 474,
+      "rapid": 478,
+      "classical": 486
     }
   },
+  "l2_cv_results": [
+    {
+      "l2_alpha": 0.5,
+      "oof_mae": 351.51,
+      "oof_rmse": 415.2,
+      "oof_r2": 0.2035,
+      "oof_count": 1920
+    },
+    {
+      "l2_alpha": 1.0,
+      "oof_mae": 351.52,
+      "oof_rmse": 415.2,
+      "oof_r2": 0.2035,
+      "oof_count": 1920
+    },
+    {
+      "l2_alpha": 2.0,
+      "oof_mae": 351.53,
+      "oof_rmse": 415.18,
+      "oof_r2": 0.2036,
+      "oof_count": 1920
+    },
+    {
+      "l2_alpha": 5.0,
+      "oof_mae": 351.58,
+      "oof_rmse": 415.16,
+      "oof_r2": 0.2037,
+      "oof_count": 1920
+    },
+    {
+      "l2_alpha": 10.0,
+      "oof_mae": 351.65,
+      "oof_rmse": 415.12,
+      "oof_r2": 0.2038,
+      "oof_count": 1920
+    },
+    {
+      "l2_alpha": 20.0,
+      "oof_mae": 351.78,
+      "oof_rmse": 415.1,
+      "oof_r2": 0.2039,
+      "oof_count": 1920
+    },
+    {
+      "l2_alpha": 35.0,
+      "oof_mae": 351.98,
+      "oof_rmse": 415.11,
+      "oof_r2": 0.2039,
+      "oof_count": 1920
+    },
+    {
+      "l2_alpha": 50.0,
+      "oof_mae": 352.17,
+      "oof_rmse": 415.16,
+      "oof_r2": 0.2037,
+      "oof_count": 1920
+    },
+    {
+      "l2_alpha": 75.0,
+      "oof_mae": 352.52,
+      "oof_rmse": 415.28,
+      "oof_r2": 0.2032,
+      "oof_count": 1920
+    },
+    {
+      "l2_alpha": 100.0,
+      "oof_mae": 352.87,
+      "oof_rmse": 415.42,
+      "oof_r2": 0.2027,
+      "oof_count": 1920
+    },
+    {
+      "l2_alpha": 150.0,
+      "oof_mae": 353.47,
+      "oof_rmse": 415.73,
+      "oof_r2": 0.2015,
+      "oof_count": 1920
+    },
+    {
+      "l2_alpha": 200.0,
+      "oof_mae": 354.03,
+      "oof_rmse": 416.07,
+      "oof_r2": 0.2002,
+      "oof_count": 1920
+    }
+  ],
   "calibration_metadata": {
     "engine_name": "Stockfish 19",
     "depth": 14,
@@ -96,138 +182,403 @@
     "hash_mb": 32,
     "time_limit_s": 20.0,
     "pgn_files": [
-      "calibration_games_120.pgn"
+      "calibration_games.pgn"
     ],
-    "games_loaded": 120,
-    "games_evaluated": 120,
-    "observations_total": 240,
-    "train_observations": 180,
-    "test_observations": 60,
-    "train_unique_players": 169,
-    "test_unique_players": 60,
+    "games_loaded": 1280,
+    "games_evaluated": 1280,
+    "observations_total": 2560,
+    "train_observations": 1920,
+    "test_observations": 640,
+    "train_unique_players": 1208,
+    "test_unique_players": 428,
     "player_leakage_count": 0,
     "game_leakage_count": 0,
     "test_fraction": 0.25,
     "seed": 42,
+    "l2_selection": "cv",
+    "l2_alpha_selected": 20.0,
     "train_metrics": {
       "overall": {
-        "count": 180,
-        "unique_players": 169,
-        "mae": 257.99,
-        "rmse": 320.54,
-        "bias": -0.03,
-        "r2": 0.3876,
-        "pearson_r": 0.6228,
-        "coverage": 0.8167,
-        "mean_half_width": 429.28
+        "count": 1920,
+        "unique_players": 1208,
+        "mae": 348.51,
+        "rmse": 411.17,
+        "bias": -0.01,
+        "r2": 0.2189,
+        "pearson_r": 0.4679,
+        "coverage": 0.7016,
+        "mean_half_width": 449.61
       },
       "by_time_control": {
         "bullet": {
-          "count": 50,
-          "unique_players": 49,
-          "mae": 287.7,
-          "rmse": 349.47,
-          "bias": -2.14,
-          "r2": 0.1291,
-          "pearson_r": 0.3847,
-          "coverage": 0.8,
-          "mean_half_width": 448.2
+          "count": 482,
+          "unique_players": 299,
+          "mae": 402.1,
+          "rmse": 467.64,
+          "bias": -2.23,
+          "r2": 0.0107,
+          "pearson_r": 0.2319,
+          "coverage": 0.5996,
+          "mean_half_width": 450.0
         },
         "blitz": {
-          "count": 40,
-          "unique_players": 39,
-          "mae": 280.82,
-          "rmse": 344.88,
-          "bias": 4.08,
-          "r2": 0.3584,
-          "pearson_r": 0.6067,
-          "coverage": 0.8,
-          "mean_half_width": 446.7
+          "count": 474,
+          "unique_players": 294,
+          "mae": 334.33,
+          "rmse": 391.8,
+          "bias": 1.28,
+          "r2": 0.1347,
+          "pearson_r": 0.375,
+          "coverage": 0.7152,
+          "mean_half_width": 450.0
         },
         "rapid": {
-          "count": 44,
-          "unique_players": 43,
-          "mae": 250.05,
-          "rmse": 310.28,
-          "bias": 0.86,
-          "r2": 0.4931,
-          "pearson_r": 0.7052,
-          "coverage": 0.7955,
-          "mean_half_width": 443.32
+          "count": 478,
+          "unique_players": 302,
+          "mae": 342.1,
+          "rmse": 410.84,
+          "bias": 1.15,
+          "r2": 0.2735,
+          "pearson_r": 0.5434,
+          "coverage": 0.7197,
+          "mean_half_width": 449.84
         },
         "classical": {
-          "count": 46,
-          "unique_players": 40,
-          "mae": 213.43,
-          "rmse": 271.62,
-          "bias": -2.17,
-          "r2": 0.5088,
-          "pearson_r": 0.7134,
-          "coverage": 0.8696,
-          "mean_half_width": 380.15
+          "count": 486,
+          "unique_players": 320,
+          "mae": 315.5,
+          "rmse": 367.79,
+          "bias": -0.21,
+          "r2": 0.4218,
+          "pearson_r": 0.6606,
+          "coverage": 0.7716,
+          "mean_half_width": 448.6
         }
       },
       "skipped": 0
     },
     "test_metrics": {
       "overall": {
-        "count": 60,
-        "unique_players": 60,
-        "mae": 302.42,
-        "rmse": 379.22,
-        "bias": -20.52,
-        "r2": 0.1832,
-        "pearson_r": 0.4692,
-        "coverage": 0.75,
-        "mean_half_width": 433.02
+        "count": 640,
+        "unique_players": 428,
+        "mae": 337.09,
+        "rmse": 401.4,
+        "bias": 7.95,
+        "r2": 0.2117,
+        "pearson_r": 0.4606,
+        "coverage": 0.7156,
+        "mean_half_width": 449.54
       },
       "by_time_control": {
         "bullet": {
-          "count": 10,
-          "unique_players": 10,
-          "mae": 297.7,
-          "rmse": 356.84,
-          "bias": -144.3,
-          "r2": -0.1388,
-          "pearson_r": 0.3804,
-          "coverage": 0.8,
+          "count": 158,
+          "unique_players": 108,
+          "mae": 376.91,
+          "rmse": 441.24,
+          "bias": 31.56,
+          "r2": 0.0172,
+          "pearson_r": 0.2389,
+          "coverage": 0.6139,
           "mean_half_width": 450.0
         },
         "blitz": {
-          "count": 20,
-          "unique_players": 20,
-          "mae": 378.1,
-          "rmse": 448.6,
-          "bias": -14.0,
-          "r2": -0.2069,
-          "pearson_r": 0.1704,
-          "coverage": 0.65,
-          "mean_half_width": 445.6
+          "count": 166,
+          "unique_players": 104,
+          "mae": 344.52,
+          "rmse": 409.51,
+          "bias": -31.27,
+          "r2": 0.134,
+          "pearson_r": 0.3783,
+          "coverage": 0.7229,
+          "mean_half_width": 449.9
         },
         "rapid": {
-          "count": 16,
-          "unique_players": 16,
-          "mae": 342.5,
-          "rmse": 418.87,
-          "bias": 17.0,
-          "r2": 0.4366,
-          "pearson_r": 0.677,
-          "coverage": 0.625,
-          "mean_half_width": 445.5
+          "count": 162,
+          "unique_players": 112,
+          "mae": 318.84,
+          "rmse": 396.19,
+          "bias": -10.74,
+          "r2": 0.2882,
+          "pearson_r": 0.5399,
+          "coverage": 0.7407,
+          "mean_half_width": 449.88
         },
         "classical": {
-          "count": 14,
-          "unique_players": 14,
-          "mae": 151.86,
-          "rmse": 193.25,
-          "bias": 15.71,
-          "r2": 0.2874,
-          "pearson_r": 0.6521,
-          "coverage": 1.0,
-          "mean_half_width": 388.64
+          "count": 154,
+          "unique_players": 104,
+          "mae": 307.42,
+          "rmse": 352.08,
+          "bias": 45.68,
+          "r2": 0.3894,
+          "pearson_r": 0.6425,
+          "coverage": 0.7857,
+          "mean_half_width": 448.31
         }
       },
       "skipped": 0
+    },
+    "l2_cv_results": [
+      {
+        "l2_alpha": 0.5,
+        "oof_mae": 351.51,
+        "oof_rmse": 415.2,
+        "oof_r2": 0.2035,
+        "oof_count": 1920
+      },
+      {
+        "l2_alpha": 1.0,
+        "oof_mae": 351.52,
+        "oof_rmse": 415.2,
+        "oof_r2": 0.2035,
+        "oof_count": 1920
+      },
+      {
+        "l2_alpha": 2.0,
+        "oof_mae": 351.53,
+        "oof_rmse": 415.18,
+        "oof_r2": 0.2036,
+        "oof_count": 1920
+      },
+      {
+        "l2_alpha": 5.0,
+        "oof_mae": 351.58,
+        "oof_rmse": 415.16,
+        "oof_r2": 0.2037,
+        "oof_count": 1920
+      },
+      {
+        "l2_alpha": 10.0,
+        "oof_mae": 351.65,
+        "oof_rmse": 415.12,
+        "oof_r2": 0.2038,
+        "oof_count": 1920
+      },
+      {
+        "l2_alpha": 20.0,
+        "oof_mae": 351.78,
+        "oof_rmse": 415.1,
+        "oof_r2": 0.2039,
+        "oof_count": 1920
+      },
+      {
+        "l2_alpha": 35.0,
+        "oof_mae": 351.98,
+        "oof_rmse": 415.11,
+        "oof_r2": 0.2039,
+        "oof_count": 1920
+      },
+      {
+        "l2_alpha": 50.0,
+        "oof_mae": 352.17,
+        "oof_rmse": 415.16,
+        "oof_r2": 0.2037,
+        "oof_count": 1920
+      },
+      {
+        "l2_alpha": 75.0,
+        "oof_mae": 352.52,
+        "oof_rmse": 415.28,
+        "oof_r2": 0.2032,
+        "oof_count": 1920
+      },
+      {
+        "l2_alpha": 100.0,
+        "oof_mae": 352.87,
+        "oof_rmse": 415.42,
+        "oof_r2": 0.2027,
+        "oof_count": 1920
+      },
+      {
+        "l2_alpha": 150.0,
+        "oof_mae": 353.47,
+        "oof_rmse": 415.73,
+        "oof_r2": 0.2015,
+        "oof_count": 1920
+      },
+      {
+        "l2_alpha": 200.0,
+        "oof_mae": 354.03,
+        "oof_rmse": 416.07,
+        "oof_r2": 0.2002,
+        "oof_count": 1920
+      }
+    ],
+    "baseline_comparison": {
+      "overall": {
+        "baseline": {
+          "count": 320,
+          "unique_players": 228,
+          "mae": 330.77,
+          "rmse": 397.84,
+          "bias": 11.82,
+          "r2": 0.259,
+          "pearson_r": 0.5124,
+          "coverage": 0.725,
+          "mean_half_width": 449.56
+        },
+        "new": {
+          "count": 640,
+          "unique_players": 428,
+          "mae": 337.09,
+          "rmse": 401.4,
+          "bias": 7.95,
+          "r2": 0.2117,
+          "pearson_r": 0.4606,
+          "coverage": 0.7156,
+          "mean_half_width": 449.54
+        },
+        "delta": {
+          "mae": 6.32,
+          "rmse": 3.56,
+          "bias": -3.87,
+          "r2": -0.0473,
+          "pearson_r": -0.0518,
+          "coverage": -0.0094,
+          "mean_half_width": -0.02
+        }
+      },
+      "by_time_control": {
+        "bullet": {
+          "baseline": {
+            "count": 78,
+            "unique_players": 57,
+            "mae": 364.51,
+            "rmse": 449.48,
+            "bias": 39.59,
+            "r2": 0.0483,
+            "pearson_r": 0.2838,
+            "coverage": 0.6923,
+            "mean_half_width": 450.0
+          },
+          "new": {
+            "count": 158,
+            "unique_players": 108,
+            "mae": 376.91,
+            "rmse": 441.24,
+            "bias": 31.56,
+            "r2": 0.0172,
+            "pearson_r": 0.2389,
+            "coverage": 0.6139,
+            "mean_half_width": 450.0
+          },
+          "delta": {
+            "mae": 12.4,
+            "rmse": -8.24,
+            "bias": -8.03,
+            "r2": -0.0311,
+            "pearson_r": -0.0449,
+            "coverage": -0.0784,
+            "mean_half_width": 0.0
+          }
+        },
+        "blitz": {
+          "baseline": {
+            "count": 82,
+            "unique_players": 59,
+            "mae": 297.02,
+            "rmse": 362.16,
+            "bias": -53.68,
+            "r2": 0.2768,
+            "pearson_r": 0.547,
+            "coverage": 0.7683,
+            "mean_half_width": 450.0
+          },
+          "new": {
+            "count": 166,
+            "unique_players": 104,
+            "mae": 344.52,
+            "rmse": 409.51,
+            "bias": -31.27,
+            "r2": 0.134,
+            "pearson_r": 0.3783,
+            "coverage": 0.7229,
+            "mean_half_width": 449.9
+          },
+          "delta": {
+            "mae": 47.5,
+            "rmse": 47.35,
+            "bias": 22.41,
+            "r2": -0.1428,
+            "pearson_r": -0.1687,
+            "coverage": -0.0454,
+            "mean_half_width": -0.1
+          }
+        },
+        "rapid": {
+          "baseline": {
+            "count": 80,
+            "unique_players": 56,
+            "mae": 327.48,
+            "rmse": 400.5,
+            "bias": 7.65,
+            "r2": 0.234,
+            "pearson_r": 0.4868,
+            "coverage": 0.7375,
+            "mean_half_width": 450.0
+          },
+          "new": {
+            "count": 162,
+            "unique_players": 112,
+            "mae": 318.84,
+            "rmse": 396.19,
+            "bias": -10.74,
+            "r2": 0.2882,
+            "pearson_r": 0.5399,
+            "coverage": 0.7407,
+            "mean_half_width": 449.88
+          },
+          "delta": {
+            "mae": -8.64,
+            "rmse": -4.31,
+            "bias": -18.39,
+            "r2": 0.0542,
+            "pearson_r": 0.0531,
+            "coverage": 0.0032,
+            "mean_half_width": -0.12
+          }
+        },
+        "classical": {
+          "baseline": {
+            "count": 80,
+            "unique_players": 57,
+            "mae": 335.74,
+            "rmse": 375.9,
+            "bias": 56.06,
+            "r2": 0.4197,
+            "pearson_r": 0.7031,
+            "coverage": 0.7,
+            "mean_half_width": 448.23
+          },
+          "new": {
+            "count": 154,
+            "unique_players": 104,
+            "mae": 307.42,
+            "rmse": 352.08,
+            "bias": 45.68,
+            "r2": 0.3894,
+            "pearson_r": 0.6425,
+            "coverage": 0.7857,
+            "mean_half_width": 448.31
+          },
+          "delta": {
+            "mae": -28.32,
+            "rmse": -23.82,
+            "bias": -10.38,
+            "r2": -0.0303,
+            "pearson_r": -0.0606,
+            "coverage": 0.0857,
+            "mean_half_width": 0.08
+          }
+        }
+      },
+      "recommendation": "keep_baseline",
+      "reasons": [
+        "Overall MAE delta: +6.32",
+        "Overall RMSE delta: +3.56",
+        "Overall R2 delta: -0.0473",
+        "Overall r delta: -0.0518",
+        "Overall Coverage: 72.5% -> 71.6% (target 80%, |err| 7.5pp -> 8.4pp)"
+      ]
     }
   }
 }
