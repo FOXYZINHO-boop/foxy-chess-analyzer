@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.4.1] - 2026-12-31
+
+### Added
+- **Foxy Game Rating (100% Offline):** Added per-side statistical game rating estimates with an uncertainty interval (e.g., `1520 (1070–1970)`) for White and Black inside the Review panel.
+  - Calibrated offline on 1,280 public rated games across `bullet`, `blitz`, `rapid`, and `classical` using Stockfish 19 (`depth=14`, `multipv=3`), excluding ECO opening book moves and forced single-legal moves.
+  - Automatically hides the estimate (`N/A`) when a side has fewer than 10 informative moves, and safely falls back to Blitz when a PGN omits the `TimeControl` header.
+  - Includes a transparent tooltip noting that Foxy Game Rating is Foxy Chess Analyzer's own independent statistical estimate (not Chess.com's proprietary formula).
+- **Full 6-Language i18n & RTL Support:** Expanded all 6 locales (`en`, `pt`, `es`, `ru`, `zh`, `ar`) to 706 synchronized keys, with Unicode LTR isolation so rating intervals stay properly formatted in Arabic RTL.
+- **Zero-Migration Compatibility:** Previously analyzed games saved in SQLite automatically display Foxy Game Rating from cached evaluations without re-running Stockfish.
+
+---
+
 ## [2.3.0] - 2026-12-30
 
 ### Added
